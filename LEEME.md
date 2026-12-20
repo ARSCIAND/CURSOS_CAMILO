@@ -47,9 +47,8 @@ un archivo) ocurre otra vez con cada respuesta.
 
 Los ejercicios con comprobaciones muestran el botón **Comprobar**, y los que tienen pistas, **Dame una pista**.
 Se escriben en `cursos/python/comprobaciones.js` (nivel Básico; el formato está explicado al inicio) y
-`comprobaciones-intermedio.js`. Cubren los 52 ejercicios de los dos niveles, incluidos los 4 de los exámenes,
-que no suman a la nota. Si alguien
-reporta una solución correcta que se rechaza, agrégala a `pruebas/respuestas.mjs` y ajusta la comprobación.
+en `comprobaciones-intermedio.js` y `comprobaciones-avanzado.js`. Cubren los 69 ejercicios de los tres niveles,
+incluidos los 6 de los exámenes, que no suman a la nota. Si alguien reporta una solución correcta que se rechaza, agrégala a `pruebas/respuestas.mjs` y ajusta la comprobación.
 
 ## Pruebas
 

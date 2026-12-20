@@ -33,6 +33,7 @@ const Motor = {
           if (!a || a.id !== data.id) return;
           if (data.tipo === 'texto') a.alTexto(data.texto);
           else if (data.tipo === 'pide') a.alPedir();
+          else if (data.tipo === 'corrige') a.alCorregir();
           else if (data.tipo === 'fin') a.cerrar(data.resultado);
         };
       });
@@ -120,7 +121,10 @@ const Motor = {
       await this.cargar();
       if (a.cancelado) return { detenido: true };
       const r = await new Promise((listo) => {
-        const limite = setTimeout(() => { this.reiniciar(); a.cerrar({ tardo: true }); }, 8000);
+        let limite;
+        const limitar = (ms) => { clearTimeout(limite); limite = setTimeout(() => { this.reiniciar(); a.cerrar({ tardo: true }); }, ms); };
+        limitar(60000); // puede descargar sqlite3 antes de empezar
+        a.alCorregir = () => limitar(8000);
         a.id = ++this._id;
         a.enMarcha = true;
         a.cerrar = (x) => { clearTimeout(limite); a.enMarcha = false; listo(x); };

@@ -111,6 +111,11 @@ async function correr(codigo, respuestas) {
   return { ...(await motor.ejecutar(codigo, respuestas)), salida };
 }
 
+async function corregir(codigo, casos) {
+  await motor.preparar(codigo);
+  return motor.comprobar(codigo, casos);
+}
+
 for (const meta of disponibles.filter(c => c.lenguaje === 'python')) {
   const c = registrados[meta.id];
   for (const x of [...c.lecciones, ...c.examenes]) {
@@ -134,11 +139,11 @@ for (const meta of disponibles.filter(c => c.lenguaje === 'python')) {
     [...(x.blocks || []).filter(b => b.type === 'exercise'), ...(x.practical || [])].map((e, i) => [`${x.id}/reto-${i + 1}`, e])));
 
   for (const [clave, { casos }] of Object.entries(c.comprobaciones || {})) {
-    test(`comprobar ${clave}: acepta la solución y rechaza el punto de partida`, () => {
+    test(`comprobar ${clave}: acepta la solución y rechaza el punto de partida`, async () => {
       const ej = ejercicios[clave];
       assert.ok(ej, 'no existe ese ejercicio');
-      for (const r of motor.comprobar(ej.solution, casos)) assert.ok(r.ok, JSON.stringify(r));
-      const inicio = motor.comprobar(ej.starter, casos);
+      for (const r of await corregir(ej.solution, casos)) assert.ok(r.ok, JSON.stringify(r));
+      const inicio = await corregir(ej.starter, casos);
       assert.ok(inicio.some(r => !r.ok), 'aprueba sin hacer nada');
       assert.ok(inicio.every(r => !r.interno), JSON.stringify(inicio));
     });
@@ -147,26 +152,42 @@ for (const meta of disponibles.filter(c => c.lenguaje === 'python')) {
 
 const { BIEN, MAL } = await import('./respuestas.mjs');
 const casosDe = (clave) => registrados.python.comprobaciones[clave].casos;
-test('acepta otras formas correctas de resolver', () => {
-  const fallos = BIEN.flatMap(([clave, codigo]) => motor.comprobar(codigo, casosDe(clave)).filter(r => !r.ok).map(r => `${clave}: ${JSON.stringify(r)}`));
+test('acepta otras formas correctas de resolver', async () => {
+  const fallos = [];
+  for (const [clave, codigo] of BIEN) for (const r of await corregir(codigo, casosDe(clave))) if (!r.ok) fallos.push(`${clave}: ${JSON.stringify(r)}`);
   assert.deepEqual(fallos, []);
 });
-test('rechaza errores típicos y explica cuál es', () => {
+test('rechaza errores típicos y explica cuál es', async () => {
   for (const [clave, codigo, motivo] of MAL) {
-    const r = motor.comprobar(codigo, casosDe(clave));
+    const r = await corregir(codigo, casosDe(clave));
     assert.ok(r.every(x => !x.interno), JSON.stringify(r));
     assert.match(r.filter(x => !x.ok).map(x => x.mensaje || x.error).join('\n'), motivo, `${clave}\n${codigo}`);
   }
 });
 test('corregir no deja archivos ni ve los de ejecuciones anteriores', async () => {
   await correr('open("tareas.txt", "w").write("viejo")');
-  const r = motor.comprobar('tareas = []\nprint(1)', casosDe('i6-archivos/reto-1'));
+  const r = await corregir('tareas = []\nprint(1)', casosDe('i6-archivos/reto-1'));
   assert.match(r[0].mensaje, /No se creó/);
   assert.equal((await correr('print(open("tareas.txt").read())')).salida, 'viejo\n');
 });
 test('corregir no altera las ejecuciones siguientes', async () => {
-  motor.comprobar('while True: print(1)', casosDe('b1-intro/reto-1'));
+  await corregir('while True: print(1)', casosDe('b1-intro/reto-1'));
   assert.equal((await correr('print(input())', ['hola'])).salida, 'hola\nhola\n');
+});
+
+test('todos los ejercicios del curso se corrigen solos', () => {
+  const c = registrados.python;
+  const total = [...c.lecciones, ...c.examenes].reduce((n, x) => n + (x.blocks || []).filter(b => b.type === 'exercise').length + (x.practical || []).length, 0);
+  assert.equal(Object.keys(c.comprobaciones).length, total);
+});
+test('corregir no espera de verdad, y ejecutar sí', async () => {
+  const codigo = 'import asyncio\nasyncio.run(asyncio.sleep(0.2))';
+  let t0 = performance.now();
+  await corregir(codigo.replace('0.2', '30'), [['x', 'espera(29 < programa().espero < 31, "mal")']]).then(r => assert.ok(r[0].ok, JSON.stringify(r)));
+  assert.ok(performance.now() - t0 < 5000);
+  t0 = performance.now();
+  await correr(codigo);
+  assert.ok(performance.now() - t0 >= 190);
 });
 
 test('input(): pide, recibe y muestra la respuesta', async () => {

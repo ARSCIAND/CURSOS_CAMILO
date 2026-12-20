@@ -1,7 +1,7 @@
 /* utilidades.js — piezas compartidas: iconos, resaltado de código, progreso,
    tema claro/oscuro, notificaciones y pequeñas animaciones. */
 
-const VERSION = '1.6.0';  // súbelo al publicar cambios (evita que el navegador use archivos viejos)
+const VERSION = '1.7.0';  // súbelo al publicar cambios (evita que el navegador use archivos viejos)
 
 /* ---------- Texto ---------- */
 function esc(s) {

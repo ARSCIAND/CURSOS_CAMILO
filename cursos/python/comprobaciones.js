@@ -20,6 +20,9 @@
      p.ejecuta("código")             corre código que usa lo del estudiante
      p.texto                         lo que se mostró en la última de estas llamadas
      p.archivo("datos.txt")          contenido de un archivo que creó el programa
+     p.base("SELECT ...")            filas de la base de datos que dejó el programa
+     p.consultas                     instrucciones SQL que ejecutó
+     p.espero                        segundos que esperó con sleep (al corregir se saltan)
    Acepta formas distintas de resolverlo: comprueba lo que pide el enunciado,
    no que se parezca a la solución propuesta.
    ===================================================================== */

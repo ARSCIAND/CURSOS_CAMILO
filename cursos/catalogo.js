@@ -42,6 +42,7 @@ const CATALOGO = [
       'cursos/python/final.js',
       'cursos/python/comprobaciones.js',
       'cursos/python/comprobaciones-intermedio.js',
+      'cursos/python/comprobaciones-avanzado.js',
       'cursos/python/curso.js',
     ],
     aprenderas: [

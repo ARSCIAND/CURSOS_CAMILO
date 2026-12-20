@@ -50,7 +50,9 @@ _dormir = time.sleep
 
 
 def _sleep(segundos):
-    if _comprobando:  # al corregir no hace falta esperar
+    global _adelanto
+    if _comprobando:  # al corregir no se espera: solo se adelanta el reloj
+        _adelanto += max(segundos, 0)
         return
     # Muestra lo escrito antes de quedarse esperando
     _consola.flush()
@@ -73,6 +75,9 @@ class _Bucle(asyncio.BaseEventLoop):
     def __init__(self):
         super().__init__()
         self._selector = _Reloj()
+
+    def time(self):
+        return super().time() + _adelanto
 
     def _process_events(self, eventos):
         pass
@@ -108,6 +113,7 @@ _consola = _Consola()
 _respuestas = []
 _falta = False
 _comprobando = False
+_adelanto = 0.0  # segundos de espera que se saltaron al corregir
 
 
 def _input(mensaje=""):
@@ -231,6 +237,42 @@ def _cambiar(arbol, nombre, valor):
     raise _NoCumple(f"No encuentro la variable «{nombre}». Conserva la línea que venía en el ejercicio.")
 
 
+_conexiones = []  # bases de datos que abrió el programa que se está corrigiendo
+
+
+def _vigilar_sql():
+    """Anota las consultas y el contenido de cada base de datos. → función para dejar de hacerlo."""
+    import sqlite3
+    conectar = sqlite3.connect
+
+    class Conexion(sqlite3.Connection):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.consultas, self.copia = [], None
+            self.set_trace_callback(self.consultas.append)
+            _conexiones.append(self)
+
+        def copiar(self):
+            if self.copia is None:
+                self.set_trace_callback(None)
+                formato, self.row_factory = self.row_factory, None
+                self.copia = "\\n".join(self.iterdump())
+                self.row_factory = formato
+
+        def close(self):
+            try:
+                self.copiar()
+            except sqlite3.Error:  # ya estaba cerrada
+                pass
+            super().close()
+
+    sqlite3.connect = lambda *args, **kwargs: conectar(*args, **{**kwargs, "factory": Conexion})
+
+    def terminar():
+        sqlite3.connect = conectar
+    return terminar
+
+
 class _Programa:
     """Una ejecución completa del código del estudiante."""
     def __init__(self, codigo, entradas, cambios, tolera=False):
@@ -251,11 +293,17 @@ class _Programa:
         linecache.cache[ARCHIVO] = (len(codigo), codigo.splitlines(True), None, ARCHIVO)
         self.v = modulo.__dict__
         self._entradas = list(entradas or [])
+        _conexiones.clear()
         try:
             self._correr(lambda: exec(compile(self.arbol, ARCHIVO, "exec"), self.v), self._contexto)
         except _ErrorAlumno:
             if not tolera:  # solo para ejercicios que pueden fallar al azar
                 raise
+        self._bases = list(_conexiones)
+        for c in self._bases:
+            if c.copia is None:
+                c.copiar()
+        self.consultas = [q for c in self._bases for q in c.consultas]
         self.salida = self.texto
         self.pidio = len(entradas or []) - len(_respuestas)
         self.lineas = [l.strip() for l in self.salida.splitlines() if l.strip()]
@@ -264,6 +312,7 @@ class _Programa:
     def _correr(self, accion, contexto):
         _respuestas[:] = self._entradas
         _consola.captura = []
+        inicio = _adelanto
         try:
             return accion()
         except SystemExit:
@@ -273,6 +322,7 @@ class _Programa:
         except BaseException as error:
             raise _ErrorAlumno(error, contexto)
         finally:
+            self.espero = _adelanto - inicio
             self.texto = "".join(_consola.captura)
             _consola.captura = None
 
@@ -339,6 +389,22 @@ class _Programa:
             return []
         return self._correr(intento, f"Al usar {expresion}")
 
+    def base(self, consulta):
+        """Filas de una consulta sobre la base de datos tal como la dejó el programa."""
+        import sqlite3
+        fallo = "No encuentro la base de datos. Ábrela con sqlite3.connect()."
+        for c in self._bases:
+            copia = sqlite3.connect(":memory:")
+            try:
+                copia.executescript(c.copia)
+                return copia.execute(consulta).fetchall()
+            except sqlite3.Error as error:
+                falta = re.search(r"no such (table|column): (\\w+)", str(error))
+                fallo = f"No encuentro la {'tabla' if falta[1] == 'table' else 'columna'} «{falta[2]}». Revisa el CREATE TABLE." if falta else f"La base de datos da un error: {error}"
+            finally:
+                copia.close()
+        raise _NoCumple(fallo)
+
     def archivo(self, nombre):
         try:
             with open(nombre, encoding="utf-8") as f:
@@ -358,6 +424,12 @@ def _comprobar(codigo, casos):
     sys.argv = [ARCHIVO]
     resultados = []
     _inicio, _carpeta = os.getcwd(), tempfile.mkdtemp()
+    dejar_de_vigilar = lambda: None
+    if "sqlite3" in codigo:
+        try:
+            dejar_de_vigilar = _vigilar_sql()
+        except ImportError:  # no se pudo descargar: lo dirá el import del estudiante
+            pass
     try:
         for nombre, prueba in json.loads(casos):
             random.seed(1)
@@ -377,6 +449,8 @@ def _comprobar(codigo, casos):
             except Exception as e:
                 r["interno"] = repr(e)
     finally:
+        dejar_de_vigilar()
+        _conexiones.clear()
         os.chdir(_inicio)
         shutil.rmtree(_carpeta, ignore_errors=True)
         _comprobando = False
@@ -393,14 +467,17 @@ async function crearMotorPython(cargarPyodide, indexURL, { alEscribir, alPedir, 
   const espacio = py.toPy({ _al_escribir: alEscribir, _al_pedir: alPedir, _al_pausar: alPausar, __name__: 'motor' });
   const [ejecutar, corregir] = py.runPython(PREPARACION_PYTHON, { globals: espacio });
   return {
+    /** Carga los paquetes incluidos que van aparte (sqlite3). Si uno no está, el import
+        del estudiante dará un ModuleNotFoundError normal. */
+    async preparar(codigo) {
+      try { await py.loadPackagesFromImports(codigo, { messageCallback() {}, errorCallback() {} }); } catch { /* ver arriba */ }
+    },
     /** → {} si terminó bien, { falta } si input() espera, { error, tipo, linea } si falló */
     async ejecutar(codigo, respuestas = [], semilla = 1) {
-      // Paquetes incluidos que hay que cargar aparte (sqlite3). Si uno no está, el import
-      // del estudiante dará un ModuleNotFoundError normal.
-      try { await py.loadPackagesFromImports(codigo, { messageCallback() {}, errorCallback() {} }); } catch { /* ver arriba */ }
+      await this.preparar(codigo);
       return JSON.parse(await ejecutar(codigo, JSON.stringify(respuestas), semilla));
     },
-    /** casos: [[nombre, códigoPython]] → [{ nombre, ok, mensaje?, error?, tipo?, linea?, contexto? }] */
+    /** Antes hay que llamar a preparar(). casos: [[nombre, códigoPython]] → [{ nombre, ok, mensaje?, error?, tipo?, linea?, contexto? }] */
     comprobar(codigo, casos) { return JSON.parse(corregir(codigo, JSON.stringify(casos))); },
   };
 }
