@@ -158,6 +158,12 @@ test('rechaza errores típicos y explica cuál es', () => {
     assert.match(r.filter(x => !x.ok).map(x => x.mensaje || x.error).join('\n'), motivo, `${clave}\n${codigo}`);
   }
 });
+test('corregir no deja archivos ni ve los de ejecuciones anteriores', async () => {
+  await correr('open("tareas.txt", "w").write("viejo")');
+  const r = motor.comprobar('tareas = []\nprint(1)', casosDe('i6-archivos/reto-1'));
+  assert.match(r[0].mensaje, /No se creó/);
+  assert.equal((await correr('print(open("tareas.txt").read())')).salida, 'viejo\n');
+});
 test('corregir no altera las ejecuciones siguientes', async () => {
   motor.comprobar('while True: print(1)', casosDe('b1-intro/reto-1'));
   assert.equal((await correr('print(input())', ['hola'])).salida, 'hola\nhola\n');

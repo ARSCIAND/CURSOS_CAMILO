@@ -7,7 +7,7 @@
    respuestas ya dadas. La semilla de random se repite para que el resultado sea el mismo. */
 
 const PREPARACION_PYTHON = `
-import ast, asyncio, builtins, inspect, io, json, linecache, random, re, sys, time, traceback, types, unicodedata
+import ast, asyncio, builtins, inspect, io, json, linecache, os, random, re, shutil, sys, tempfile, time, traceback, types, unicodedata
 from asyncio import events
 from pyodide.code import eval_code_async
 
@@ -233,7 +233,8 @@ def _cambiar(arbol, nombre, valor):
 
 class _Programa:
     """Una ejecución completa del código del estudiante."""
-    def __init__(self, codigo, entradas, cambios):
+    def __init__(self, codigo, entradas, cambios, tolera=False):
+        os.chdir(tempfile.mkdtemp(dir=_carpeta))  # cada ejecución empieza sin archivos
         partes = [f"{k} = {v!r}" for k, v in cambios.items()]
         if entradas:
             partes.append("la respuesta " + repr(entradas[0]))
@@ -250,8 +251,12 @@ class _Programa:
         linecache.cache[ARCHIVO] = (len(codigo), codigo.splitlines(True), None, ARCHIVO)
         self.v = modulo.__dict__
         self._entradas = list(entradas or [])
-        self._correr(lambda: exec(compile(self.arbol, ARCHIVO, "exec"), self.v), self._contexto)
-        self.salida = self._texto
+        try:
+            self._correr(lambda: exec(compile(self.arbol, ARCHIVO, "exec"), self.v), self._contexto)
+        except _ErrorAlumno:
+            if not tolera:  # solo para ejercicios que pueden fallar al azar
+                raise
+        self.salida = self.texto
         self.pidio = len(entradas or []) - len(_respuestas)
         self.lineas = [l.strip() for l in self.salida.splitlines() if l.strip()]
         self.numeros = [float(n) for n in re.findall(r"(?<![\\d.])-?\\d+(?:\\.\\d+)?", self.salida)]
@@ -268,7 +273,7 @@ class _Programa:
         except BaseException as error:
             raise _ErrorAlumno(error, contexto)
         finally:
-            self._texto = "".join(_consola.captura)
+            self.texto = "".join(_consola.captura)
             _consola.captura = None
 
     # --- Qué mostró ---
@@ -289,6 +294,10 @@ class _Programa:
     def usa(self, *nodos):
         return any(type(n).__name__ in nodos for n in ast.walk(self.arbol))
 
+    def menciona(self, *nombres):
+        """¿Usa alguna de esas funciones o métodos?"""
+        return any(getattr(n, "id", getattr(n, "attr", getattr(n, "name", None))) in nombres for n in ast.walk(self.arbol))
+
     def guarda(self, valor):
         """¿Alguna variable del estudiante tiene ese valor?"""
         return any(type(x) is type(valor) and x == valor for k, x in list(self.v.items()) if not k.startswith("__"))
@@ -302,29 +311,62 @@ class _Programa:
             inspect.signature(f).bind(*args)
         except TypeError:
             raise _NoCumple(f"La función «{nombre}» debe poder llamarse así: {llamada}")
-        r = self._correr(lambda: f(*args), f"Al llamar {llamada}")
+        self._comparar(llamada, self._correr(lambda: f(*args), f"Al llamar {llamada}"), esperado)
+
+    def _comparar(self, llamada, r, esperado, margen=1e-6):
         espera(r is not None, f"{llamada} no devuelve nada. Usa return para devolver el resultado.")
-        igual = r == esperado or (isinstance(r, float) and isinstance(esperado, (int, float)) and abs(r - esperado) < 1e-6)
-        espera(igual, f"{llamada} debería devolver {esperado!r}, pero devuelve {r!r}.")
+        igual = r == esperado or (isinstance(r, float) and isinstance(esperado, (int, float)) and abs(r - esperado) < margen)
+        espera(igual, f"{llamada} debería dar {esperado!r}, pero da {r!r}.")
+
+    # --- Código escrito por la comprobación, que usa lo que definió el estudiante ---
+    # Después de cada uno, p.texto tiene lo que se mostró al ejecutarlo.
+    def evalua(self, expresion):
+        return self._correr(lambda: eval(expresion, self.v), f"Al usar {expresion}")
+
+    def da(self, expresion, esperado, margen=1e-6):
+        self._comparar(expresion, self.evalua(expresion), esperado, margen)
+
+    def ejecuta(self, codigo, contexto="Al probar tu función"):
+        self._correr(lambda: exec(codigo, self.v), contexto)
+
+    def errores(self, expresion):
+        """Nombres del error que lanza (y de sus clases base), o [] si no lanza ninguno."""
+        def intento():
+            try:
+                eval(expresion, self.v)
+            except Exception as error:
+                return [c.__name__ for c in type(error).__mro__]
+            return []
+        return self._correr(intento, f"Al usar {expresion}")
+
+    def archivo(self, nombre):
+        try:
+            with open(nombre, encoding="utf-8") as f:
+                texto = f.read()
+        except OSError:
+            raise _NoCumple(f"No se creó el archivo {nombre}. Ábrelo con open() en modo \\"w\\".")
+        espera(texto.strip(), f"El archivo {nombre} quedó vacío. Escribe en él y ciérralo: con with se cierra solo.")
+        return texto
 
 
 def _comprobar(codigo, casos):
     """→ [{nombre, ok, mensaje?, error?}] . Si el programa ni siquiera corre, se detiene ahí."""
-    global _falta, _comprobando
+    global _falta, _comprobando, _carpeta
     _falta, _comprobando = False, True
     _consola.pendiente = ""
     sys.stdout = sys.stderr = _consola
     sys.argv = [ARCHIVO]
     resultados = []
+    _inicio, _carpeta = os.getcwd(), tempfile.mkdtemp()
     try:
         for nombre, prueba in json.loads(casos):
             random.seed(1)
             r = {"nombre": nombre, "ok": False}
             resultados.append(r)
             try:
-                def programa(entradas=None, **cambios):
-                    return _Programa(codigo, entradas, cambios)
-                exec(prueba, {"programa": programa, "espera": espera, "norm": norm, "re": re})
+                def programa(entradas=None, _tolera=False, **cambios):
+                    return _Programa(codigo, entradas, cambios, _tolera)
+                exec(prueba, {"programa": programa, "espera": espera, "norm": norm, "re": re, "ast": ast})
                 r["ok"] = True
             except _NoCumple as e:
                 r["mensaje"] = str(e)
@@ -335,6 +377,8 @@ def _comprobar(codigo, casos):
             except Exception as e:
                 r["interno"] = repr(e)
     finally:
+        os.chdir(_inicio)
+        shutil.rmtree(_carpeta, ignore_errors=True)
         _comprobando = False
         _consola.captura = None
         _respuestas.clear()

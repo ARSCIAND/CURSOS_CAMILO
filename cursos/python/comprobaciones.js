@@ -13,7 +13,13 @@
      p.dice("hola"), p.tiene(5)      ¿aparece esa palabra / ese número?
      p.v["x"], p.guarda(valor)       variables del estudiante
      p.usa("For")                    ¿usa ese elemento? (nombres del módulo ast)
+     p.menciona("sorted")            ¿usa esa función o método?
      p.devuelve("f", [1, 2], 3)      ¿f(1, 2) devuelve 3?
+     p.da("Caja(2).area()", 4)       ¿esa expresión da 4?  (p.evalua solo la calcula)
+     p.errores("f(0)")               nombres del error que lanza, o []
+     p.ejecuta("código")             corre código que usa lo del estudiante
+     p.texto                         lo que se mostró en la última de estas llamadas
+     p.archivo("datos.txt")          contenido de un archivo que creó el programa
    Acepta formas distintas de resolverlo: comprueba lo que pide el enunciado,
    no que se parezca a la solución propuesta.
    ===================================================================== */
@@ -510,7 +516,6 @@ espera(p.salida.strip(), "Si escriben «abc», muestra un mensaje que explique e
 p = programa()
 espera(len(p.lineas) >= 2, f"Tu programa muestra {len(p.lineas)} mensaje(s) y deberían ser 2: uno por la lista y otro por el diccionario.")`],
       ['Captura IndexError y KeyError', `
-import ast
 p = programa()
 usados = {n.id for h in ast.walk(p.arbol) if isinstance(h, ast.ExceptHandler) and h.type for n in ast.walk(h.type) if isinstance(n, ast.Name)}
 for e in ["IndexError", "KeyError"]:

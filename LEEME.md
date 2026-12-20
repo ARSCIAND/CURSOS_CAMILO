@@ -46,8 +46,9 @@ un archivo) ocurre otra vez con cada respuesta.
 ## Corrección automática y pistas
 
 Los ejercicios con comprobaciones muestran el botón **Comprobar**, y los que tienen pistas, **Dame una pista**.
-Se escriben en `cursos/python/comprobaciones.js` (el formato está explicado al inicio del archivo). Hoy cubre
-los 30 ejercicios del nivel Básico, incluidos los 2 del examen, que no suman a la nota. Si alguien
+Se escriben en `cursos/python/comprobaciones.js` (nivel Básico; el formato está explicado al inicio) y
+`comprobaciones-intermedio.js`. Cubren los 52 ejercicios de los dos niveles, incluidos los 4 de los exámenes,
+que no suman a la nota. Si alguien
 reporta una solución correcta que se rechaza, agrégala a `pruebas/respuestas.mjs` y ajusta la comprobación.
 
 ## Pruebas

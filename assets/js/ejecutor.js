@@ -154,7 +154,7 @@ function explicarError({ error = '', tipo, linea }) {
     ZeroDivisionError: 'No se puede dividir entre cero. Comprueba el divisor antes de dividir.',
     IndexError: 'Pediste una posición que no existe. Recuerda que se cuenta desde 0.',
     KeyError: 'Esa clave no existe en el diccionario. Puedes usar .get() para evitar el error.',
-    AttributeError: 'Ese objeto no tiene el atributo o método que escribiste. Revisa el nombre.',
+    AttributeError: `Ese objeto no tiene ${/attribute '/.test(ultima) ? `«${ultima.match(/attribute '([^']+)'/)[1]}»` : 'el atributo o método que escribiste'}. Revisa que exista y que el nombre esté bien escrito.`,
     ModuleNotFoundError: `El módulo ${nombre ? `«${nombre}»` : ''} no está disponible en el navegador. Si el nombre es correcto, pruébalo en tu computador.`,
     RecursionError: 'La función se llama a sí misma sin parar. Le falta un caso que la detenga.',
     EOFError: 'El programa pide con input() más datos de los que necesita este ejercicio.',
