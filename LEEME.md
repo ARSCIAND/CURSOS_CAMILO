@@ -28,7 +28,28 @@ No abras `index.html` con doble clic: el navegador bloquea la carga de Python fu
 - **Playground** (`#/playground`) y **Mi aprendizaje** (`#/mi-aprendizaje`).
 - Tema claro y oscuro, buscador global (tecla `/`) y diseño adaptado a celular.
 
-El progreso de cada estudiante se guarda en su propio navegador (localStorage).
+El progreso y el código de cada estudiante se guardan en su propio navegador (localStorage). En
+«Mi aprendizaje» puede descargar una copia y restaurarla en otro equipo.
+
+## Cómo se ejecuta Python
+
+Python corre en un *Web Worker* (en segundo plano): un bucle infinito no congela la página y el botón
+**Detener** siempre funciona. Cada ejecución empieza limpia, como al correr un archivo `.py`.
+
+Cuando un programa usa `input()`, se pausa, la página pide la respuesta y el programa se repite desde el
+principio con las respuestas ya dadas. Es así porque GitHub Pages no permite las cabeceras necesarias para
+dejar un worker esperando. Por eso, lo que el programa haga antes de un `input()` (por ejemplo, escribir en
+un archivo) ocurre otra vez con cada respuesta.
+
+## Pruebas
+
+```
+node --test pruebas/curso.test.mjs
+```
+
+Necesita Node 22 o superior, sin instalar nada más. Ejecuta todos los ejemplos y soluciones del curso con el
+mismo motor de la página y revisa exámenes, estructura y versión. GitHub las corre en cada `push`
+(pestaña *Actions*).
 
 ## Estructura
 
@@ -40,7 +61,9 @@ plataforma-cursos/
 │   ├── css/plataforma.css   Todo el diseño (colores en la sección 1 «Variables»)
 │   └── js/
 │       ├── utilidades.js    Iconos, resaltado de código, progreso, tema
-│       ├── ejecutor.js      Motor de Python y editor de código
+│       ├── ejecutor.js      Editor de código y control del motor
+│       ├── python-worker.js Python en segundo plano
+│       ├── motor-python.js  Cómo se ejecuta cada programa (input, asyncio, errores)
 │       ├── plataforma.js    Registro y carga de cursos
 │       ├── vistas.js        Inicio, catálogo, página de curso, playground…
 │       ├── reproductor.js   El aula (vista de clase)
@@ -51,7 +74,8 @@ plataforma-cursos/
 │   ├── _plantilla/curso.js  Plantilla para un curso nuevo
 │   └── python/              Contenido del curso de Python
 │       ├── curso.js         ★ Organización: niveles → secciones → clases
-│       └── lessons-*.js, exams.js, final.js   Contenido original (sin cambios)
+│       └── lessons-*.js, exams.js, final.js   Contenido de las clases
+├── pruebas/                 Pruebas automáticas
 ├── document/                Guía del proyecto final (CRUD_FastAPI_Guia.docx)
 └── vendor/pyodide/          Python para el navegador (v0.26.4 + sqlite3)
 ```

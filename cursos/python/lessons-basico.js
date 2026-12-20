@@ -191,7 +191,7 @@ print(es_par)` },
   blocks: [
     { type: 'html', content: `
       <p><code>input()</code> permite pedir datos al usuario (siempre devuelve texto, un <code>str</code>).
-      En esta página, <code>input()</code> abrirá una pequeña ventana emergente del navegador.</p>
+      En esta página, <code>input()</code> te pedirá la respuesta en un campo debajo de la salida.</p>
     `},
     { type: 'example', title: 'input() básico', code: `nombre = input("¿Cómo te llamas? ")
 print("Hola, " + nombre + "!")` },

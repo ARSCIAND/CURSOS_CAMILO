@@ -1,9 +1,12 @@
-/* ejecutor.js — Motor de Python (Pyodide, local en vendor/pyodide) y los
+/* ejecutor.js — Motor de Python (en segundo plano, ver python-worker.js) y los
    componentes de código: editor ejecutable, bloque de solo lectura y reto. */
 
 const Motor = {
   estado: 'inactivo', // inactivo | cargando | listo | error
+  _worker: null,
   _promesa: null,
+  _actual: null,      // programa en marcha: { id, cancelado, alTexto, alPedir, cerrar }
+  _id: 0,
 
   setEstado(e) {
     this.estado = e;
@@ -13,21 +16,25 @@ const Motor = {
   cargar() {
     if (!this._promesa) {
       this.setEstado('cargando');
-      this._promesa = (async () => {
-        if (!window.loadPyodide) await cargarScript('vendor/pyodide/pyodide.js');
-        const py = await loadPyodide({ indexURL: new URL('vendor/pyodide/', location.href).href });
-        // input() funciona con una ventana de diálogo del navegador
-        py.globals.set('_web_prompt', (msg) => {
-          const r = window.prompt(msg ?? '');
-          return r === null ? '' : r;
-        });
-        await py.runPythonAsync('import builtins\nbuiltins.input = lambda msg="": _web_prompt(msg)');
-        this.setEstado('listo');
-        return py;
-      })().catch((err) => {
-        this._promesa = null;
-        this.setEstado('error');
-        throw err;
+      this._promesa = new Promise((ok, falla) => {
+        const w = new Worker('assets/js/python-worker.js?v=' + VERSION);
+        this._worker = w;
+        const fallar = (mensaje) => {
+          if (this._worker !== w) return;
+          this.reiniciar();
+          this.setEstado('error');
+          falla(new Error(mensaje));
+        };
+        w.onerror = (e) => fallar(e.message || 'No se pudo cargar Python');
+        w.onmessage = ({ data }) => {
+          if (data.tipo === 'listo') { this.setEstado('listo'); ok(); return; }
+          if (data.tipo === 'fallo') { fallar(data.mensaje); return; }
+          const a = this._actual;
+          if (!a || a.id !== data.id) return;
+          if (data.tipo === 'texto') a.alTexto(data.texto);
+          else if (data.tipo === 'pide') a.alPedir();
+          else if (data.tipo === 'fin') a.cerrar(data.resultado);
+        };
       });
     }
     return this._promesa;
@@ -38,29 +45,111 @@ const Motor = {
     if (this.estado === 'inactivo') this.cargar().catch(() => {});
   },
 
-  async ejecutar(codigo, contexto) {
-    let salida = '';
+  /** Apaga el worker. El siguiente uso lo vuelve a crear. */
+  reiniciar() {
+    if (this._worker) this._worker.terminate();
+    this._worker = null;
+    this._promesa = null;
+    this.setEstado('inactivo');
+  },
+
+  /** Detiene el programa en marcha, aunque esté en un bucle infinito. */
+  detener() {
+    const a = this._actual;
+    if (!a) return;
+    this._actual = null;
+    a.cancelado = true;
+    if (a.enMarcha) this.reiniciar();
+    a.cerrar({ detenido: true });
+  },
+
+  /**
+   * Ejecuta un programa (solo uno a la vez en toda la página).
+   * alTexto(salidaCompleta) se llama a medida que el programa escribe.
+   * pedir() → Promise<string>: respuesta del estudiante a input().
+   * → { salida, error?, tipo?, linea?, detenido?, ms }
+   */
+  async ejecutar(codigo, { alTexto = () => {}, pedir }) {
+    this.detener();
+    const a = this._actual = { cancelado: false, enMarcha: false, cerrar() {} };
+    const respuestas = [];
+    const semilla = Math.floor(Math.random() * 1e9);
+    let visible = '';
     try {
-      const py = await this.cargar();
-      py.setStdout({ batched: (s) => { salida += s + '\n'; } });
-      py.setStderr({ batched: (s) => { salida += s + '\n'; } });
-      // Carga paquetes que no vienen por defecto (p. ej. sqlite3)
-      await py.loadPackagesFromImports(codigo);
-      if (!contexto.ns) contexto.ns = py.toPy({});
-      await py.runPythonAsync(codigo, { globals: contexto.ns });
-      return { salida };
-    } catch (err) {
-      return { salida, error: formatearError(err) };
+      for (;;) {
+        await this.cargar();
+        if (a.cancelado) return { salida: visible, detenido: true };
+        let salida = '';
+        const t0 = performance.now();
+        const r = await new Promise((listo) => {
+          let guardia;
+          a.id = ++this._id;
+          a.enMarcha = true;
+          a.cerrar = (x) => { clearTimeout(guardia); a.enMarcha = false; listo(x); };
+          a.alTexto = (t) => {
+            salida += t;
+            // Al repetir con una respuesta nueva, no se borra lo que ya se veía
+            if (salida.length >= visible.length) { visible = salida; alTexto(visible); }
+          };
+          // Un "except: pass" puede tragarse la pausa de input() y seguir en bucle: se corta
+          a.alPedir = () => { clearTimeout(guardia); guardia = setTimeout(() => { this.reiniciar(); a.cerrar({ falta: true }); }, 800); };
+          this._worker.postMessage({ id: a.id, codigo, respuestas, semilla });
+        });
+        if (r.tipo === 'Fatal') this.reiniciar();
+        if (!r.falta) return { salida: r.detenido ? visible : salida, ms: performance.now() - t0, ...r };
+        const respuesta = await Promise.race([
+          pedir(),
+          new Promise((listo) => { a.cerrar = listo; }),
+        ]);
+        if (a.cancelado) return { salida: visible, detenido: true };
+        respuestas.push(String(respuesta));
+      }
+    } catch (e) {
+      if (a.cancelado) return { salida: visible, detenido: true };
+      return { salida: visible, error: 'No se pudo cargar Python. Revisa tu conexión y vuelve a intentarlo.\n' + e.message };
+    } finally {
+      if (this._actual === a) this._actual = null;
     }
   },
 };
 
-function formatearError(err) {
-  const msg = (err && err.message) ? err.message : String(err);
-  const lineas = msg.split('\n').filter(Boolean);
-  const desde = lineas.map(l => l.trim().startsWith('File "<exec>"')).lastIndexOf(true);
-  return (desde >= 0 ? lineas.slice(desde) : lineas.slice(-4)).join('\n');
+/** Explica en español los errores más comunes de quien empieza. */
+function explicarError({ error = '', tipo, linea }) {
+  const ultima = error.trim().split('\n').pop();
+  const nombre = (ultima.match(/'([^']+)'/) || [])[1];
+  const textos = {
+    NameError: `Python no conoce ${nombre ? `«${nombre}»` : 'ese nombre'}. Revisa que esté bien escrito, que lo hayas creado antes de usarlo o si le faltan comillas.`,
+    SyntaxError: /never closed/.test(ultima) ? `Abriste ${nombre ? `«${nombre}»` : 'un paréntesis'} y no lo cerraste.`
+      : /expected ':'/.test(ultima) ? 'Faltan los dos puntos (:) al final de la línea.'
+      : /unterminated string/.test(ultima) ? 'Falta cerrar las comillas de un texto.'
+      : 'Hay algo mal escrito. Revisa paréntesis, comillas y dos puntos en esa línea y en la anterior.',
+    IndentationError: 'Los espacios al inicio de la línea no son correctos. Dentro de un if, for, while o def usa 4 espacios.',
+    TabError: 'Mezclaste tabulaciones y espacios. Usa siempre 4 espacios.',
+    TypeError: /can only concatenate str|unsupported operand/.test(ultima) ? 'Estás combinando tipos que no se pueden operar juntos. Convierte con int(), float() o str().'
+      : 'Se usó un dato o una función de una forma que no corresponde a su tipo.',
+    ValueError: /invalid literal|could not convert/.test(ultima) ? 'Ese texto no se puede convertir a número.' : 'El valor es del tipo correcto, pero no es válido para esa operación.',
+    ZeroDivisionError: 'No se puede dividir entre cero. Comprueba el divisor antes de dividir.',
+    IndexError: 'Pediste una posición que no existe. Recuerda que se cuenta desde 0.',
+    KeyError: 'Esa clave no existe en el diccionario. Puedes usar .get() para evitar el error.',
+    AttributeError: 'Ese objeto no tiene el atributo o método que escribiste. Revisa el nombre.',
+    ModuleNotFoundError: `El módulo ${nombre ? `«${nombre}»` : ''} no está disponible en el navegador. Si el nombre es correcto, pruébalo en tu computador.`,
+    RecursionError: 'La función se llama a sí misma sin parar. Le falta un caso que la detenga.',
+    FileNotFoundError: 'El archivo no existe. Créalo antes de leerlo o revisa su nombre.',
+  };
+  return textos[tipo] ? `${linea ? `Línea ${linea}: ` : ''}${textos[tipo]}` : '';
 }
+
+/* ---------- Borradores: el código que el estudiante ha cambiado ---------- */
+const Borradores = {
+  clave: 'aula.codigo.v1',
+  datos() { try { return JSON.parse(localStorage.getItem(this.clave)) || {}; } catch { return {}; } },
+  leer(id) { const v = this.datos()[id]; return typeof v === 'string' ? v : null; },
+  guardar(id, codigo) {
+    const d = this.datos();
+    if (codigo == null) delete d[id]; else d[id] = codigo;
+    try { localStorage.setItem(this.clave, JSON.stringify(d)); return true; } catch { return false; }
+  },
+};
 
 function pintarEstadoMotor(el) {
   const textos = {
@@ -88,7 +177,7 @@ const EJECUTABLES = ['python'];
 const LENGUAJES = { python: 'Python', javascript: 'JavaScript', java: 'Java', sql: 'SQL', texto: 'Texto' };
 
 /* ---------- Editor ejecutable ---------- */
-function crearEditor({ codigo = '', titulo = 'Código', tipo = 'ejemplo', lenguaje = 'python', lineasMin = 3, precarga = true } = {}) {
+function crearEditor({ codigo = '', titulo = 'Código', tipo = 'ejemplo', lenguaje = 'python', lineasMin = 3, precarga = true, borrador = null } = {}) {
   const raiz = document.createElement('div');
   raiz.className = 'ed ed--' + tipo;
   raiz.innerHTML = `
@@ -117,9 +206,11 @@ function crearEditor({ codigo = '', titulo = 'Código', tipo = 'ejemplo', lengua
         <span class="ed-tiempo"></span>
         <button type="button" class="ed-btn ed-btn--mini" data-a="limpiar">${icono('x')}<span>Cerrar</span></button>
       </div>
-      <pre class="ed-out"></pre>
+      <pre class="ed-out" aria-live="polite"></pre>
+      <form class="ed-entrada" hidden><input type="text" autocomplete="off" autocapitalize="off" aria-label="Respuesta para el programa" placeholder="Escribe tu respuesta…"><button type="submit" class="ed-run">Enviar</button></form>
+      <p class="ed-pista" hidden>${icono('bulb')}<span></span></p>
     </div>
-    <div class="ed-pie"><span>${LENGUAJES[lenguaje] || lenguaje} · editable</span><span class="ed-atajo"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> ejecuta</span></div>`;
+    <div class="ed-pie"><span class="ed-estado">${LENGUAJES[lenguaje] || lenguaje} · editable</span><span class="ed-atajo"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> ejecuta</span></div>`;
 
   const ta = raiz.querySelector('textarea');
   const pre = raiz.querySelector('.ed-resaltado');
@@ -128,7 +219,9 @@ function crearEditor({ codigo = '', titulo = 'Código', tipo = 'ejemplo', lengua
   const out = raiz.querySelector('.ed-out');
   const tiempo = raiz.querySelector('.ed-tiempo');
   const btnRun = raiz.querySelector('.ed-run');
-  const contexto = { ns: null };
+  const entrada = raiz.querySelector('.ed-entrada');
+  const pista = raiz.querySelector('.ed-pista');
+  const estado = raiz.querySelector('.ed-estado');
   if (!EJECUTABLES.includes(lenguaje)) {
     btnRun.hidden = true;
     raiz.querySelector('.ed-pie').innerHTML = `<span>${LENGUAJES[lenguaje] || lenguaje} · editable</span><span>Ejecútalo en tu IDE (VS Code u otro)</span>`;
@@ -146,39 +239,91 @@ function crearEditor({ codigo = '', titulo = 'Código', tipo = 'ejemplo', lengua
 
   function establecer(v) {
     ta.value = v;
-    contexto.ns = null;
     pintar();
   }
-  establecer(original);
+  const previo = borrador && Borradores.leer(borrador);
+  establecer(previo ?? original);
+
+  function pintarEstado(guardado) {
+    if (borrador) estado.textContent = `${LENGUAJES[lenguaje] || lenguaje} · ${guardado ? 'tus cambios están guardados' : 'editable'}`;
+  }
+  pintarEstado(previo != null);
+  let espera;
+  function guardarBorrador() {
+    if (!borrador) return;
+    clearTimeout(espera);
+    const codigo = ta.value;
+    espera = setTimeout(() => {
+      const cambio = codigo !== original;
+      pintarEstado(Borradores.guardar(borrador, cambio ? codigo : null) && cambio);
+    }, 400);
+  }
+
+  let corriendo = false;
+  let enCurso = null;
+  const correr = () => { if (!corriendo) enCurso = ejecutar(); };
+
+  /** Muestra un campo bajo la salida y espera la respuesta para input(). */
+  function pedirEntrada() {
+    entrada.hidden = false;
+    const campo = entrada.querySelector('input');
+    campo.value = '';
+    campo.focus({ preventScroll: true });
+    tiempo.textContent = 'Esperando tu respuesta';
+    return new Promise((listo) => {
+      entrada.onsubmit = (e) => { e.preventDefault(); entrada.hidden = true; tiempo.textContent = ''; listo(campo.value); };
+    });
+  }
 
   async function ejecutar() {
-    if (btnRun.disabled || btnRun.hidden) return;
-    btnRun.disabled = true;
+    if (corriendo || btnRun.hidden) return;
+    corriendo = true;
     raiz.classList.add('ejecutando');
-    btnRun.querySelector('span').textContent = Motor.estado === 'listo' ? 'Ejecutando…' : 'Cargando Python…';
+    const etq = btnRun.querySelector('span');
+    etq.textContent = 'Detener';
     salida.hidden = false;
+    pista.hidden = true;
+    tiempo.textContent = '';
     out.className = 'ed-out es-vacio';
     out.textContent = Motor.estado === 'listo' ? 'Ejecutando…' : 'Preparando Python por primera vez (solo tarda unos segundos)…';
-    if (lenguaje === 'python') { try { await Motor.cargar(); } catch { /* el error se muestra abajo */ } }
-    btnRun.querySelector('span').textContent = 'Ejecutando…';
-    const t0 = performance.now();
-    const r = await Motor.ejecutar(ta.value, contexto);
-    const ms = performance.now() - t0;
+    const aviso = setTimeout(() => { if (entrada.hidden) tiempo.textContent = 'Sigue en marcha… ¿será un bucle infinito?'; }, 15000);
+
+    let pintado = null;
+    let ultimoTexto = '';
+    const r = await Motor.ejecutar(ta.value, {
+      alTexto(texto) {
+        ultimoTexto = texto;
+        pintado ??= setTimeout(() => {
+          pintado = null;
+          out.className = 'ed-out'; out.textContent = ultimoTexto; out.scrollTop = out.scrollHeight;
+        }, 30);
+      },
+      pedir: pedirEntrada,
+    });
+
+    clearTimeout(aviso);
+    clearTimeout(pintado);
     let texto = r.salida.replace(/\n$/, '');
     if (r.error) texto = (texto ? texto + '\n\n' : '') + r.error;
     out.className = 'ed-out' + (r.error ? ' es-error' : '') + (texto ? '' : ' es-vacio');
-    out.textContent = texto || '(El programa se ejecutó sin mostrar nada en pantalla)';
-    tiempo.textContent = r.error ? 'Error' : `✓ ${ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(1) + ' s'}`;
-    tiempo.className = 'ed-tiempo ' + (r.error ? 'es-error' : 'es-ok');
-    btnRun.disabled = false;
+    out.textContent = texto || (r.detenido ? '(Programa detenido)' : '(El programa se ejecutó sin mostrar nada en pantalla)');
+    const explicacion = r.error ? explicarError(r) : '';
+    pista.hidden = !explicacion;
+    pista.querySelector('span').textContent = explicacion;
+    tiempo.textContent = r.detenido ? 'Detenido' : r.error ? 'Error' : `✓ ${r.ms < 1000 ? Math.round(r.ms) + ' ms' : (r.ms / 1000).toFixed(1) + ' s'}`;
+    tiempo.className = 'ed-tiempo ' + (r.error || r.detenido ? 'es-error' : 'es-ok');
+    entrada.hidden = true;
+    corriendo = false;
     raiz.classList.remove('ejecutando');
-    btnRun.querySelector('span').textContent = 'Ejecutar';
+    etq.textContent = 'Ejecutar';
   }
 
-  ta.addEventListener('input', pintar);
+  ta.addEventListener('input', () => { salirConTab = false; pintar(); guardarBorrador(); });
+  let salirConTab = false; // Esc y luego Tab: salir del editor con el teclado
   ta.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); ejecutar(); return; }
-    if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); insertarTexto(ta, '    '); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); correr(); return; }
+    if (e.key === 'Escape') { salirConTab = true; return; }
+    if (e.key === 'Tab' && !e.shiftKey && !salirConTab) { e.preventDefault(); insertarTexto(ta, '    '); return; }
     if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey) {
       const inicio = ta.value.lastIndexOf('\n', ta.selectionStart - 1) + 1;
       const linea = ta.value.slice(inicio, ta.selectionStart);
@@ -194,14 +339,14 @@ function crearEditor({ codigo = '', titulo = 'Código', tipo = 'ejemplo', lengua
     const b = e.target.closest('[data-a]');
     if (!b) return;
     const a = b.dataset.a;
-    if (a === 'ejecutar') ejecutar();
-    else if (a === 'restaurar') { establecer(original); salida.hidden = true; toast('Código restaurado', 'info', 1800); }
-    else if (a === 'limpiar') salida.hidden = true;
+    if (a === 'ejecutar') { if (corriendo) Motor.detener(); else correr(); }
+    else if (a === 'restaurar') { establecer(original); guardarBorrador(); salida.hidden = true; toast('Código restaurado', 'info', 1800); }
+    else if (a === 'limpiar') { if (corriendo) Motor.detener(); salida.hidden = true; }
     else if (a === 'copiar') copiar(ta.value, b);
   });
 
-  raiz.establecerCodigo = (v) => { establecer(String(v).replace(/\s+$/, '') + '\n'); };
-  raiz.ejecutar = ejecutar;
+  raiz.establecerCodigo = (v) => { establecer(String(v).replace(/\s+$/, '') + '\n'); }; // no toca el borrador guardado
+  raiz.ejecutar = async () => { if (corriendo) { Motor.detener(); await enCurso; } correr(); };
   return raiz;
 }
 
@@ -253,7 +398,7 @@ function crearCodigo(titulo, codigo, lenguaje = 'python') {
 }
 
 /* ---------- Reto práctico (ejercicio) ---------- */
-function crearReto(ej, lenguaje = 'python', numero = null) {
+function crearReto(ej, lenguaje = 'python', numero = null, borrador = null) {
   const raiz = document.createElement('section');
   raiz.className = 'reto';
   const partes = String(ej.title || '').split(':');
@@ -268,7 +413,7 @@ function crearReto(ej, lenguaje = 'python', numero = null) {
       </div>
     </div>
     <p class="reto-desc">${esc(ej.description || '')}</p>`;
-  const editor = crearEditor({ codigo: ej.starter || '', titulo: 'Tu solución', tipo: 'reto', lenguaje });
+  const editor = crearEditor({ codigo: ej.starter || '', titulo: 'Tu solución', tipo: 'reto', lenguaje, borrador });
   raiz.appendChild(editor);
 
   if (ej.solution) {

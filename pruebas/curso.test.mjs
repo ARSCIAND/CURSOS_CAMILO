@@ -1,0 +1,117 @@
+/* Pruebas de la plataforma. Sin dependencias:  node --test pruebas/curso.test.mjs
+   Ejecutan con el mismo motor de la página todos los ejemplos y soluciones del curso. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const leer = (f) => fs.readFileSync(path.join(RAIZ, f), 'utf8');
+
+/* ---------- Catálogo y cursos ---------- */
+const registrados = {};
+const ctx = vm.createContext({ console, Plataforma: { registrarContenido: (id, c) => { registrados[id] = c; } } });
+vm.runInContext(leer('cursos/catalogo.js') + '\n;globalThis.CATALOGO = CATALOGO;', ctx);
+const disponibles = ctx.CATALOGO.filter(c => c.estado === 'disponible');
+disponibles.forEach(c => c.archivos.forEach(f => vm.runInContext(leer(f), ctx)));
+
+for (const meta of disponibles) {
+  const c = registrados[meta.id];
+  const todo = [...(c.lecciones || []), ...(c.examenes || []), ...(c.proyectos || [])];
+
+  test(`${meta.id}: la estructura usa cada contenido exactamente una vez`, () => {
+    const ids = todo.map(x => x.id);
+    assert.equal(new Set(ids).size, ids.length, 'hay ids repetidos');
+    const usados = c.niveles.flatMap(n => n.secciones.flatMap(s => s.items.map(i => i.id || i)));
+    assert.deepEqual([...usados].sort(), [...ids].sort());
+  });
+
+  test(`${meta.id}: las preguntas de examen son válidas`, () => {
+    for (const ex of c.examenes || []) for (const q of ex.questions) {
+      assert.ok(q.options.length >= 2, q.question);
+      assert.ok(Number.isInteger(q.correct) && q.options[q.correct] !== undefined, q.question);
+      assert.equal(new Set(q.options).size, q.options.length, 'opciones repetidas: ' + q.question);
+      assert.ok(q.explanation, 'sin explicación: ' + q.question);
+    }
+  });
+}
+
+test('la versión es la misma en utilidades.js e index.html', () => {
+  const v = leer('assets/js/utilidades.js').match(/VERSION = '([\d.]+)'/)[1];
+  for (const [, x] of leer('index.html').matchAll(/\?v=([\d.]+)/g)) assert.equal(x, v);
+});
+
+/* ---------- Motor de Python ---------- */
+vm.runInThisContext(leer('assets/js/motor-python.js'));
+const { loadPyodide } = createRequire(import.meta.url)(path.join(RAIZ, 'vendor/pyodide/pyodide.js'));
+let salida = '';
+const motor = await crearMotorPython(loadPyodide, path.join(RAIZ, 'vendor/pyodide/'), {
+  alEscribir: (t) => { salida += t; }, alPedir: () => {},
+});
+async function correr(codigo, respuestas) {
+  salida = '';
+  return { ...(await motor.ejecutar(codigo, respuestas)), salida };
+}
+
+for (const meta of disponibles.filter(c => c.lenguaje === 'python')) {
+  const c = registrados[meta.id];
+  for (const x of [...c.lecciones, ...c.examenes]) {
+    test(`${meta.id}/${x.id}: ejemplos y soluciones funcionan`, async () => {
+      for (const b of [...(x.blocks || []), ...(x.practical || [])]) {
+        const codigo = b.type === 'example' ? b.code : b.solution;
+        if (!codigo) continue;
+        const r = await correr(codigo, Array(50).fill('5'));
+        const azar = /random/.test(codigo) && r.tipo === 'Exception'; // reintentos que pueden agotarse a propósito
+        assert.ok(!r.error || azar, `${b.title}\n${r.error}`);
+        if (/unittest\.main/.test(codigo)) assert.match(r.salida, /Ran [1-9]/, `${b.title}: no ejecutó ninguna prueba`);
+      }
+    });
+  }
+}
+
+test('input(): pide, recibe y muestra la respuesta', async () => {
+  const codigo = 'n = input("Nombre: ")\nprint("Hola", n)';
+  assert.equal((await correr(codigo)).falta, true);
+  assert.equal(salida, 'Nombre: ');
+  assert.equal((await correr(codigo, ['Ana'])).salida, 'Nombre: Ana\nHola Ana\n');
+});
+
+test('input() dentro de un try/except genérico también pide la respuesta', async () => {
+  const codigo = 'while True:\n    try:\n        x = int(input("n: "))\n        break\n    except:\n        print("mal")\nprint(x)';
+  assert.equal((await correr(codigo)).falta, true);
+  assert.equal(salida, 'n: ');
+  assert.equal((await correr(codigo, ['a', '7'])).salida, 'n: a\nmal\nn: 7\n7\n');
+});
+
+test('random da lo mismo al repetir con más respuestas', async () => {
+  const codigo = 'import random\nprint(random.random())\ninput()';
+  const uno = (await correr(codigo)).salida;
+  assert.ok((await correr(codigo, ['x'])).salida.startsWith(uno));
+});
+
+test('cada ejecución empieza limpia y como programa principal', async () => {
+  await correr('x = 1');
+  assert.equal((await correr('print(x)')).tipo, 'NameError');
+  assert.equal((await correr('if __name__ == "__main__":\n    print("ok")')).salida, 'ok\n');
+});
+
+test('los errores muestran la línea del estudiante', async () => {
+  const r = await correr('a = 1\nprint(a / 0)');
+  assert.equal(r.linea, 2);
+  assert.match(r.error, /programa\.py", line 2[\s\S]*print\(a \/ 0\)[\s\S]*ZeroDivisionError/);
+  assert.doesNotMatch(r.error, /_pyodide|eval_code/);
+  assert.equal((await correr('print("hola"')).linea, 1);
+});
+
+test('asyncio.run devuelve el valor y sys.exit no es un error', async () => {
+  assert.equal((await correr('import asyncio\nasync def f():\n    await asyncio.sleep(0.01)\n    return 7\nprint(asyncio.run(f()))')).salida, '7\n');
+  assert.equal((await correr('import sys\nprint("a", end="")\nsys.exit()')).error, undefined);
+  assert.equal(salida, 'a');
+});
+
+test('un módulo que no está da ModuleNotFoundError', async () => {
+  assert.equal((await correr('import modulo_que_no_existe')).tipo, 'ModuleNotFoundError');
+});

@@ -29,7 +29,7 @@ function renderReproductor(curso, item) {
     <aside class="aula-lado" id="aulaLado" aria-label="Contenido del curso"></aside>
     <div class="aula-velo" data-accion="cerrar-temario"></div>
 
-    <main class="aula-main">
+    <div class="aula-main">
       <article class="clase" id="clase">
         <header class="clase-cab">
           <nav class="migas migas--suave" aria-label="Ubicación">
@@ -47,7 +47,7 @@ function renderReproductor(curso, item) {
         <div id="claseFin"></div>
       </article>
       <nav class="clase-indice" id="claseIndice" aria-label="En esta clase"></nav>
-    </main>
+    </div>
 
     <footer class="aula-pie">
       ${prev ? `<a class="btn btn--borde aula-ant" href="#/curso/${curso.id}/${prev.id}" title="${esc(prev.titulo)}">${icono('arrow-left')}<span>Anterior</span></a>` : '<span></span>'}
@@ -63,7 +63,7 @@ function renderReproductor(curso, item) {
       cuerpo.insertAdjacentHTML('beforeend', `<div class="nota nota--info">${icono('rocket')}<div><strong>Proyecto integrador.</strong>
         Este proyecto se construye en tu computador: necesitas tener Python instalado. Al final encontrarás los enlaces para instalar las herramientas.</div></div>`);
     }
-    renderBloques(cuerpo, item.datos.blocks || [], curso.lenguaje);
+    renderBloques(cuerpo, item.datos.blocks || [], curso.lenguaje, `${curso.id}/${item.id}`);
     insertarTemas(cuerpo);
   }
 
@@ -100,8 +100,8 @@ function renderReproductor(curso, item) {
 
 /* ---------- Contenido ---------- */
 
-function renderBloques(cont, bloques, lenguaje) {
-  let reto = 0;
+function renderBloques(cont, bloques, lenguaje, ruta) {
+  let reto = 0, ejemplo = 0;
   bloques.forEach((b) => {
     if (b.type === 'html') {
       const d = document.createElement('div');
@@ -110,11 +110,11 @@ function renderBloques(cont, bloques, lenguaje) {
       mejorarProsa(d);
       cont.appendChild(d);
     } else if (b.type === 'example') {
-      cont.appendChild(crearEditor({ codigo: b.code, titulo: b.title || 'Ejemplo', tipo: 'ejemplo', lenguaje }));
+      cont.appendChild(crearEditor({ codigo: b.code, titulo: b.title || 'Ejemplo', tipo: 'ejemplo', lenguaje, borrador: `${ruta}/ejemplo-${++ejemplo}` }));
     } else if (b.type === 'code') {
       cont.appendChild(crearCodigo(b.title, b.code, lenguaje));
     } else if (b.type === 'exercise') {
-      cont.appendChild(crearReto(b, lenguaje, ++reto));
+      cont.appendChild(crearReto(b, lenguaje, ++reto, `${ruta}/reto-${reto}`));
     }
   });
 }

@@ -14,10 +14,10 @@ const Plataforma = {
     if (!meta || meta.estado !== 'disponible') return Promise.resolve(null);
     if (!this._cargas[id]) {
       this._cargas[id] = (async () => {
-        for (const src of meta.archivos || []) await cargarScript(src + '?v=' + VERSION);
+        await Promise.all((meta.archivos || []).map(src => cargarScript(src + '?v=' + VERSION)));
         if (!this.cursos[id]) throw new Error(`El curso "${id}" no llamó a Plataforma.registrarContenido()`);
         return this.cursos[id];
-      })();
+      })().catch((e) => { delete this._cargas[id]; throw e; }); // permite reintentar
     }
     return this._cargas[id];
   },

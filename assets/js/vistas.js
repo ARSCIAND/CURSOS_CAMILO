@@ -501,11 +501,11 @@ function renderPlayground() {
     <div id="pgEditor"></div>
     <div class="pg-tips">
       <div>${icono('bolt')}<span><strong>Ctrl + Enter</strong> ejecuta el código.</span></div>
-      <div>${icono('code')}<span><strong>Tab</strong> agrega 4 espacios de sangría.</span></div>
-      <div>${icono('info')}<span><code>input()</code> abre una ventana para escribir tu respuesta.</span></div>
+      <div>${icono('code')}<span><strong>Tab</strong> agrega sangría. <strong>Esc</strong> y luego <strong>Tab</strong> sale del editor.</span></div>
+      <div>${icono('info')}<span><code>input()</code> te pide la respuesta debajo de la salida.</span></div>
     </div>
   </section>`;
-  const ed = crearEditor({ titulo: 'playground.py', tipo: 'playground', lineasMin: 14,
+  const ed = crearEditor({ titulo: 'playground.py', tipo: 'playground', lineasMin: 14, borrador: 'playground',
     codigo: '# Escribe aquí tu código Python y pulsa "Ejecutar"\nfor i in range(3):\n    print("¡Hola desde el playground!", i)\n' });
   document.getElementById('pgEditor').appendChild(ed);
   document.querySelectorAll('[data-estado-motor]').forEach(pintarEstadoMotor);
@@ -557,7 +557,25 @@ function renderMiAprendizaje() {
     : `<div class="vacio vacio--grande">${icono('sparkles')}<h3>Todavía no has empezado ningún curso</h3>
         <p>Elige tu primer curso y da el primer paso. ¡Es más fácil de lo que crees!</p>
         <a class="btn btn--primario" href="#/cursos">Explorar cursos</a></div>`}
+    <div class="copia">
+      <div><h2>Copia de seguridad</h2><p>Tu avance y tu código viven solo en este navegador. Descarga una copia para no perderlos o para seguir en otro equipo.</p></div>
+      <div class="copia-acciones">
+        <button class="btn btn--borde" type="button" id="copiaBajar">Descargar copia</button>
+        <label class="btn btn--borde">Restaurar copia<input type="file" id="copiaSubir" accept=".json,application/json"></label>
+      </div>
+    </div>
   </section>`;
+
+  document.getElementById('copiaBajar').addEventListener('click', () => Copia.descargar());
+  document.getElementById('copiaSubir').addEventListener('change', async (e) => {
+    const archivo = e.target.files[0];
+    if (!archivo) return;
+    try {
+      const n = Copia.restaurar(await archivo.text());
+      renderMiAprendizaje();
+      toast(n ? `Copia restaurada: ${plural(n, 'parte completada agregada', 'partes completadas agregadas')}` : 'Copia restaurada', 'ok');
+    } catch { toast('Ese archivo no es una copia válida de Aula Código.', 'error', 5000); }
+  });
 }
 
 /** Panel de progreso del estudiante: una fila por nivel */
@@ -576,10 +594,18 @@ function tablaProgreso(curso) {
     }).join('')}</tbody></table></div>`;
 }
 
+/* ================= Error de carga ================= */
+
+function renderErrorCarga() {
+  $vista().innerHTML = `<section class="contenedor bloque"><div class="vacio vacio--grande">${icono('alert')}
+    <h1>No pudimos cargar el curso</h1><p>Revisa tu conexión a internet y vuelve a intentarlo. Tu progreso está a salvo.</p>
+    <button class="btn btn--primario" type="button" onclick="location.reload()">Reintentar</button></div></section>`;
+}
+
 /* ================= 404 ================= */
 
 function render404() {
   $vista().innerHTML = `<section class="contenedor bloque"><div class="vacio vacio--grande">${icono('search')}
-    <h3>No encontramos esta página</h3><p>Puede que el enlace esté incompleto o que el contenido se haya movido.</p>
+    <h1>No encontramos esta página</h1><p>Puede que el enlace esté incompleto o que el contenido se haya movido.</p>
     <a class="btn btn--primario" href="#/">Volver al inicio</a></div></section>`;
 }

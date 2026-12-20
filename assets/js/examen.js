@@ -11,7 +11,7 @@ function renderExamen(cont, curso, item) {
 
   cont.innerHTML = `
     <div class="examen">
-      <div class="examen-tarjeta" id="examenTarjeta" aria-live="polite"></div>
+      <div class="examen-tarjeta" id="examenTarjeta"></div>
     </div>
     ${ex.practical && ex.practical.length ? `
       <section class="examen-practica">
@@ -23,7 +23,7 @@ function renderExamen(cont, curso, item) {
 
   if (ex.practical) {
     const retos = cont.querySelector('#examenRetos');
-    ex.practical.forEach((r, i) => retos.appendChild(crearReto(r, curso.lenguaje, i + 1)));
+    ex.practical.forEach((r, i) => retos.appendChild(crearReto(r, curso.lenguaje, i + 1, `${curso.id}/${item.id}/reto-${i + 1}`)));
   }
   const tarjeta = cont.querySelector('#examenTarjeta');
 
@@ -32,6 +32,9 @@ function renderExamen(cont, curso, item) {
     else if (st.fase === 'pregunta') pintarPregunta();
     else pintarResultado();
   }
+
+  /** Al repintar se pierde el foco; se devuelve al lugar lógico para usar solo el teclado. */
+  function enfocar(selector) { tarjeta.querySelector(selector)?.focus({ preventScroll: true }); }
 
   function pintarIntro() {
     const previo = Progreso.examen(curso.id, item.id);
@@ -70,18 +73,18 @@ function renderExamen(cont, curso, item) {
             else if (j === st.i) c = 'actual';
             return `<i class="${c}"></i>`; }).join('')}</div>
         </div>
-        <h3 class="ex-enunciado">${esc(enunciado)}</h3>
+        <h3 class="ex-enunciado" tabindex="-1">${esc(enunciado)}</h3>
         ${codigo ? `<pre class="ex-codigo">${resaltar(codigo, curso.lenguaje)}</pre>` : ''}
-        <div class="ex-opciones" role="radiogroup">
+        <div class="ex-opciones" role="group" aria-label="Opciones de respuesta">
           ${q.options.map((o, j) => {
             let c = '';
             if (st.comprobada) { if (j === correcta) c = 'es-correcta'; else if (j === elegida) c = 'es-incorrecta'; else c = 'es-apagada'; }
             else if (j === elegida) c = 'es-elegida';
-            return `<button type="button" class="ex-opcion ${c}" data-op="${j}" role="radio" aria-checked="${j === elegida}" ${st.comprobada ? 'disabled' : ''}>
+            return `<button type="button" class="ex-opcion ${c}" data-op="${j}" aria-pressed="${j === elegida}" ${st.comprobada ? 'disabled' : ''}>
               <span class="ex-letra">${st.comprobada && j === correcta ? icono('check') : st.comprobada && j === elegida ? icono('x') : LETRAS[j]}</span>
               <span>${esc(o)}</span></button>`; }).join('')}
         </div>
-        ${st.comprobada ? `<div class="ex-retro ${elegida === correcta ? 'es-ok' : 'es-mal'}">
+        ${st.comprobada ? `<div role="status" class="ex-retro ${elegida === correcta ? 'es-ok' : 'es-mal'}">
           ${icono(elegida === correcta ? 'check' : 'info')}
           <div><strong>${elegida === correcta ? '¡Correcto!' : 'No es correcto'}</strong> ${esc(q.explanation || '')}</div></div>` : ''}
         <div class="ex-acciones">
@@ -107,7 +110,7 @@ function renderExamen(cont, curso, item) {
     tarjeta.innerHTML = `
       <div class="ex-resultado ${aprobo ? 'es-ok' : 'es-mal'}">
         ${anillo(pct, 132, 12)}
-        <h2>${aprobo ? '¡Aprobaste el examen!' : 'Sigue practicando'}</h2>
+        <h2 tabindex="-1">${aprobo ? '¡Aprobaste el examen!' : 'Sigue practicando'}</h2>
         <p>${aprobo ? 'Excelente trabajo: dominas los temas de este nivel.' : `Necesitas ${APROBAR}% para aprobar. Repasa las clases del nivel y vuelve a intentarlo: ¡tú puedes!`}</p>
         <div class="ex-reglas">
           <div><strong>${aciertos}</strong><span>correctas</span></div>
@@ -132,17 +135,18 @@ function renderExamen(cont, curso, item) {
 
   tarjeta.addEventListener('click', (e) => {
     const op = e.target.closest('[data-op]');
-    if (op && !st.comprobada) { st.respuestas[st.i] = +op.dataset.op; pintar(); return; }
+    if (op && !st.comprobada) { st.respuestas[st.i] = +op.dataset.op; pintar(); enfocar(`[data-op="${op.dataset.op}"]`); return; }
     const b = e.target.closest('[data-ex]');
     if (!b) return;
     const a = b.dataset.ex;
-    if (a === 'empezar' || a === 'repetir') { Object.assign(st, { fase: 'pregunta', i: 0, respuestas: [], comprobada: false }); pintar(); tarjeta.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
-    else if (a === 'comprobar') { st.comprobada = true; pintar(); }
+    if (a === 'empezar' || a === 'repetir') { Object.assign(st, { fase: 'pregunta', i: 0, respuestas: [], comprobada: false }); pintar(); enfocar('.ex-enunciado'); tarjeta.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    else if (a === 'comprobar') { st.comprobada = true; pintar(); enfocar('[data-ex="siguiente"]'); }
     else if (a === 'siguiente') {
       st.comprobada = false;
       if (st.i + 1 < preguntas.length) st.i++; else st.fase = 'resultado';
       pintar();
-    } else if (a === 'salir') { st.fase = 'intro'; pintar(); }
+      enfocar('.ex-enunciado, .ex-resultado h2');
+    } else if (a === 'salir') { st.fase = 'intro'; pintar(); enfocar('[data-ex="empezar"]'); }
   });
 
   const teclas = (e) => {
@@ -150,7 +154,7 @@ function renderExamen(cont, curso, item) {
     if (st.fase !== 'pregunta' || /INPUT|TEXTAREA/.test(document.activeElement?.tagName)) return;
     const n = parseInt(e.key, 10);
     if (!st.comprobada && n >= 1 && n <= preguntas[st.i].options.length) { st.respuestas[st.i] = n - 1; pintar(); }
-    else if (e.key === 'Enter') {
+    else if (e.key === 'Enter' && !document.activeElement?.closest('.ex-acciones, a, summary')) {
       const b = tarjeta.querySelector('[data-ex="comprobar"]:not([disabled]), [data-ex="siguiente"]');
       if (b) { e.preventDefault(); b.click(); }
     }

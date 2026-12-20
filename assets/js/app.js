@@ -10,7 +10,8 @@
    #<clase>                   Enlaces antiguos (p. ej. #b1-intro) → se redirigen */
 
 async function enrutar() {
-  const h = decodeURIComponent(location.hash.slice(1));
+  let h = location.hash.slice(1);
+  try { h = decodeURIComponent(h); } catch { /* enlace mal escrito: terminará en 404 */ }
 
   if (!h.startsWith('/')) {
     if (!h || h === 'home' || h === 'inicio') return mostrar(['']);
@@ -21,7 +22,11 @@ async function enrutar() {
   return mostrar(h.split('/').filter(Boolean));
 }
 
+let _visita = 0;
+
 async function mostrar(partes) {
+  const visita = ++_visita;
+  Motor.detener(); // un programa no debe seguir corriendo al cambiar de página
   document.body.classList.remove('modo-aula');
   cerrarMenus();
   const [ruta, a, b] = partes;
@@ -37,7 +42,10 @@ async function mostrar(partes) {
     if (!meta) render404();
     else if (meta.estado !== 'disponible') renderCursoProximo(meta);
     else {
-      const curso = await Plataforma.cargarCurso(meta.id);
+      let curso;
+      try { curso = await Plataforma.cargarCurso(meta.id); }
+      catch (e) { console.error(e); if (visita === _visita) renderErrorCarga(); return; }
+      if (visita !== _visita) return; // ya se abrió otra página mientras cargaba
       const item = b && curso.porId.get(b);
       if (b && !item) render404();
       else if (item) renderReproductor(curso, item);
@@ -45,9 +53,15 @@ async function mostrar(partes) {
     }
   } else render404();
 
-  document.querySelectorAll('.nav-principal a').forEach(x => x.classList.toggle('activo', x.dataset.nav === seccionNav));
+  document.querySelectorAll('.nav-principal a').forEach(x => {
+    x.classList.toggle('activo', x.dataset.nav === seccionNav);
+    if (x.dataset.nav === seccionNav) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current');
+  });
   actualizarTitulo(partes);
-  window.scrollTo(0, 0);
+  window.scrollTo({ top: 0, behavior: 'instant' });
+  // Lectores de pantalla y teclado: el foco pasa al título de la página nueva
+  const h1 = visita > 1 && document.querySelector('#vista h1');
+  if (h1) { h1.tabIndex = -1; h1.focus({ preventScroll: true }); }
 }
 
 function actualizarTitulo([ruta, a, b]) {
@@ -67,6 +81,7 @@ function actualizarTitulo([ruta, a, b]) {
 
 function cerrarMenus() {
   document.getElementById('sitioHeader')?.classList.remove('menu-abierto');
+  document.querySelector('[data-accion="menu"]')?.setAttribute('aria-expanded', 'false');
   const r = document.getElementById('resultadosBusqueda');
   if (r) r.hidden = true;
 }
@@ -79,7 +94,8 @@ function iniciarCabecera() {
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-accion]');
     if (b && b.dataset.accion === 'tema') Tema.alternar();
-    if (b && b.dataset.accion === 'menu') document.getElementById('sitioHeader').classList.toggle('menu-abierto');
+    if (b && b.dataset.accion === 'menu') b.setAttribute('aria-expanded', document.getElementById('sitioHeader').classList.toggle('menu-abierto'));
+    if (b && b.dataset.accion === 'saltar') { const v = document.getElementById('vista'); v.focus(); v.scrollIntoView(); }
     if (!e.target.closest('.buscador')) { const r = document.getElementById('resultadosBusqueda'); if (r) r.hidden = true; }
   });
 
@@ -149,6 +165,7 @@ function iniciarBuscador() {
   caja.addEventListener('click', () => { input.value = ''; caja.hidden = true; });
 
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { cerrarMenus(); document.querySelector('.aula')?.classList.remove('temario-abierto'); }
     if (e.key === '/' && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName) && !document.body.classList.contains('modo-aula')) {
       e.preventDefault(); input.focus();
     }
