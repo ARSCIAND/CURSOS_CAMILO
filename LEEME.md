@@ -1,0 +1,94 @@
+# Aula Código — plataforma de cursos
+
+Plataforma web para organizar y publicar tus cursos de programación en un solo lugar.
+Hoy tiene el curso **Python: de cero a avanzado** y está preparada para sumar más cursos.
+
+Es un sitio estático: no necesita base de datos ni instalar dependencias. Funciona sin internet
+(Python se ejecuta en el navegador con Pyodide, incluido en `vendor/pyodide`).
+
+## Cómo abrirla
+
+- **Windows:** doble clic en `iniciar.bat` (deja abierta la ventana negra mientras la usas).
+- **Mac / Linux:** `sh iniciar.sh`
+- **Manual:** dentro de esta carpeta, `python -m http.server 8000` y abre <http://localhost:8000>
+- **Desde VS Code:** abre esta carpeta, abre la terminal (Terminal → Nueva terminal) y ejecuta
+  `python -m http.server 8000`. También sirve la extensión *Live Server*.
+
+No abras `index.html` con doble clic: el navegador bloquea la carga de Python fuera de un servidor.
+
+## Qué incluye
+
+- **Inicio:** presentación, cifras, «Continúa donde lo dejaste» y el catálogo.
+- **Catálogo** (`#/cursos`): búsqueda y filtros por categoría (aparecen cuando hay cursos de 2 o más categorías).
+- **Página del curso:** lo que aprenderás, ruta por niveles, temario completo por secciones, requisitos
+  y cómo practicar en tu computador con VS Code.
+- **Aula:** temario lateral con progreso, temas de la clase, editor con colores, números de línea y
+  sangría automática, retos con solución, índice de la clase y botón «Completar y continuar».
+- **Exámenes:** una pregunta a la vez, explicación inmediata, resultado con revisión y parte práctica.
+- **Playground** (`#/playground`) y **Mi aprendizaje** (`#/mi-aprendizaje`).
+- Tema claro y oscuro, buscador global (tecla `/`) y diseño adaptado a celular.
+
+El progreso de cada estudiante se guarda en su propio navegador (localStorage).
+
+## Estructura
+
+```
+plataforma-cursos/
+├── index.html               Estructura base de la página
+├── iniciar.bat / iniciar.sh Abren el servidor local
+├── assets/
+│   ├── css/plataforma.css   Todo el diseño (colores en la sección 1 «Variables»)
+│   └── js/
+│       ├── utilidades.js    Iconos, resaltado de código, progreso, tema
+│       ├── ejecutor.js      Motor de Python y editor de código
+│       ├── plataforma.js    Registro y carga de cursos
+│       ├── vistas.js        Inicio, catálogo, página de curso, playground…
+│       ├── reproductor.js   El aula (vista de clase)
+│       ├── examen.js        Exámenes interactivos
+│       └── app.js           Rutas y cabecera
+├── cursos/
+│   ├── catalogo.js          ★ Lista de cursos y nombre de la plataforma
+│   ├── _plantilla/curso.js  Plantilla para un curso nuevo
+│   └── python/              Contenido del curso de Python
+│       ├── curso.js         ★ Organización: niveles → secciones → clases
+│       └── lessons-*.js, exams.js, final.js   Contenido original (sin cambios)
+├── document/                Guía del proyecto final (CRUD_FastAPI_Guia.docx)
+└── vendor/pyodide/          Python para el navegador (v0.26.4 + sqlite3)
+```
+
+## Tareas comunes
+
+**Cambiar el nombre de la plataforma:** edita `SITIO` al inicio de `cursos/catalogo.js`.
+
+**Reordenar el curso de Python o renombrar secciones:** edita `cursos/python/curso.js`.
+
+**Cambiar colores:** edita las variables de la sección 1 de `assets/css/plataforma.css`
+(`--primary` es el color principal).
+
+**Agregar un curso nuevo:**
+1. Copia `cursos/_plantilla/` como `cursos/<id>/` (por ejemplo `cursos/java/`) y escribe el contenido.
+2. En `cursos/catalogo.js` agrega un bloque al arreglo `CATALOGO` (copia el de Python como guía),
+   con `estado: 'disponible'` y en `archivos` la ruta de tu `curso.js`.
+3. Llena `enLocal` con las instrucciones para ejecutar el curso en VS Code u otro IDE.
+4. Si quieres mostrarlo antes de terminarlo, usa `estado: 'proximamente'` y un `temario` con los módulos previstos.
+
+Solo Python se ejecuta dentro del navegador. En cursos de otros lenguajes, los editores se pueden
+leer y editar, pero el código se ejecuta en el IDE del estudiante.
+
+**Después de editar archivos:** sube el número `VERSION` en `assets/js/utilidades.js` y los `?v=` de
+`index.html`, para que los navegadores no sigan usando la versión anterior guardada en caché.
+
+## Publicar en internet
+
+La página está publicada con **GitHub Pages**: <https://arsciand.github.io/CURSOS_CAMILO/>
+(repositorio <https://github.com/ARSCIAND/CURSOS_CAMILO>). Cada vez que subas cambios a la rama
+`main`, la página se actualiza sola en uno o dos minutos:
+
+```
+git add .
+git commit -m "Describe tu cambio"
+git push
+```
+
+El archivo `.nojekyll` debe quedarse en la raíz: sin él, GitHub Pages ignora las carpetas que empiezan
+por `_`. También funciona en cualquier otro hosting estático (Netlify, Vercel…) sin configuración.

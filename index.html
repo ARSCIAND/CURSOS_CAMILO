@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Aula Código — Cursos de programación</title>
+<meta name="description" content="Cursos de programación en español con clases cortas, ejercicios ejecutables en el navegador y exámenes por nivel.">
+<meta name="theme-color" content="#5b4cf5">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22><rect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%235b4cf5%22/><path d=%22M12 10l-5 6 5 6M20 10l5 6-5 6%22 stroke=%22white%22 stroke-width=%223%22 fill=%22none%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/></svg>">
+<script>
+  /* Aplica el tema guardado antes de pintar, para evitar parpadeos */
+  (function () {
+    try {
+      var t = localStorage.getItem('aula.tema');
+      if (!t) t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'oscuro' : 'claro';
+      document.documentElement.dataset.tema = t;
+    } catch (e) { document.documentElement.dataset.tema = 'claro'; }
+  })();
+</script>
+<link rel="stylesheet" href="assets/css/plataforma.css?v=1.0.1">
+</head>
+<body class="cargando">
+
+<header class="sitio-header" id="sitioHeader">
+  <div class="contenedor header-fila">
+    <a class="logo" href="#/" aria-label="Ir al inicio">
+      <span class="logo-marca" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 7-5 5 5 5M15 7l5 5-5 5"/></svg>
+      </span>
+      <span class="logo-texto" data-nombre-sitio>Aula Código</span>
+    </a>
+
+    <nav class="nav-principal" aria-label="Principal">
+      <a href="#/" data-nav="inicio">Inicio</a>
+      <a href="#/cursos" data-nav="cursos">Cursos</a>
+      <a href="#/mi-aprendizaje" data-nav="mi-aprendizaje">Mi aprendizaje</a>
+      <a href="#/playground" data-nav="playground">Playground</a>
+    </nav>
+
+    <div class="buscador">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="buscadorGlobal" type="search" placeholder="Buscar clases y cursos…" autocomplete="off" aria-label="Buscar clases y cursos">
+      <kbd class="buscador-atajo">/</kbd>
+      <div class="resultados" id="resultadosBusqueda" hidden></div>
+    </div>
+
+    <div class="header-acciones">
+      <button class="icono-btn" type="button" data-accion="tema" aria-label="Cambiar tema"></button>
+      <button class="icono-btn header-menu" type="button" data-accion="menu" aria-label="Abrir menú">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main id="vista" class="vista">
+  <div class="cargador" aria-label="Cargando"><span></span></div>
+</main>
+
+<footer class="sitio-footer">
+  <div class="contenedor footer-grid">
+    <div>
+      <a class="logo" href="#/">
+        <span class="logo-marca" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m9 7-5 5 5 5M15 7l5 5-5 5"/></svg></span>
+        <span class="logo-texto" data-nombre-sitio>Aula Código</span>
+      </a>
+      <p data-lema-sitio></p>
+    </div>
+    <div>
+      <h4>Explorar</h4>
+      <a href="#/cursos">Catálogo de cursos</a>
+      <a href="#/mi-aprendizaje">Mi aprendizaje</a>
+      <a href="#/playground">Playground</a>
+    </div>
+    <div>
+      <h4>Cómo funciona</h4>
+      <p>El código se ejecuta directamente en tu navegador. Tu progreso se guarda en este dispositivo.</p>
+    </div>
+  </div>
+  <div class="contenedor footer-base">© <span data-anio></span> <span data-nombre-sitio>Aula Código</span> · Hecho para aprender practicando.</div>
+</footer>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script src="assets/js/utilidades.js?v=1.0.1"></script>
+<script src="assets/js/ejecutor.js?v=1.0.1"></script>
+<script src="cursos/catalogo.js?v=1.0.1"></script>
+<script src="assets/js/plataforma.js?v=1.0.1"></script>
+<script src="assets/js/vistas.js?v=1.0.1"></script>
+<script src="assets/js/reproductor.js?v=1.0.1"></script>
+<script src="assets/js/examen.js?v=1.0.1"></script>
+<script src="assets/js/app.js?v=1.0.1"></script>
+</body>
+</html>
