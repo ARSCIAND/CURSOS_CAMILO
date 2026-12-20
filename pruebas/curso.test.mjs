@@ -52,16 +52,16 @@ function equipo() {
   const mem = {};
   const c = vm.createContext({ console, window: { addEventListener() {}, matchMedia: () => ({ matches: false }) }, document: { addEventListener() {} },
     localStorage: { getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = String(v); } } });
-  const js = ['assets/js/utilidades.js', 'assets/js/ejecutor.js', 'assets/js/copia.js', 'cursos/catalogo.js', 'assets/js/plataforma.js',
+  const js = ['assets/js/utilidades.js', 'assets/js/ejecutor.js', 'assets/js/copia.js', 'assets/js/examen.js', 'cursos/catalogo.js', 'assets/js/plataforma.js',
     ...disponibles.flatMap(x => x.archivos)].map(leer).join('\n;');
-  vm.runInContext(js + '\n;globalThis.x = { Copia, Progreso, Borradores, Plataforma };', c);
+  vm.runInContext(js + '\n;globalThis.x = { Copia, Progreso, Borradores, Plataforma, calcularNota, apruebaExamen };', c);
   return c.x;
 }
 
 test('el progreso viaja en el .md a otro equipo y continúa donde quedó', () => {
   const a = equipo(), b = equipo();
   a.Progreso.marcar('python', 'b1-intro');
-  a.Progreso.registrarExamen('python', 'examen-basico', 80);
+  a.Progreso.registrarExamen('python', 'examen-basico', 80, true);
   a.Progreso.visitar('python', 'b3-operadores');
   a.Progreso.resolverReto('python/b1-intro/reto-1');
   a.Borradores.guardar('python/b1-intro/reto-1', 'x = """\n```\nñ"""');
@@ -97,6 +97,36 @@ test('rechaza archivos ajenos y limpia datos manipulados', () => {
   assert.equal(a.Progreso.completada('python', 'falsa'), false);
   assert.equal(a.Progreso.curso('python').ultima, null);
   assert.equal(a.Borradores.leer('p'), null);
+});
+
+/* ---------- Nota de los exámenes ---------- */
+test('la nota suma 70% de preguntas y 30% de ejercicios', () => {
+  const { calcularNota: nota } = equipo();
+  assert.equal(nota(20, 20, 2, 2), 100);
+  assert.equal(nota(20, 20, 0, 2), 70);
+  assert.equal(nota(19, 20, 0, 2), 67);
+  assert.equal(nota(12, 20, 2, 2), 72);
+  assert.equal(nota(16, 20, 1, 2), 71);
+  assert.equal(nota(15, 20, 0, 0), 75); // curso sin ejercicios corregibles
+});
+test('para aprobar hacen falta 70 y al menos un ejercicio', () => {
+  const { apruebaExamen: aprueba } = equipo();
+  assert.equal(aprueba(70, 0, 2), false);
+  assert.equal(aprueba(70, 1, 2), true);
+  assert.equal(aprueba(69, 2, 2), false);
+  assert.equal(aprueba(70, 0, 0), true); // examen sin ejercicios corregibles
+});
+test('un examen aprobado antes sigue aprobado, y las preguntas a medias se guardan', () => {
+  const { Progreso: p } = equipo();
+  p.registrarExamen('python', 'examen-basico', 75, true);
+  p.registrarExamen('python', 'examen-basico', 40, false);
+  assert.equal(p.completada('python', 'examen-basico'), true);
+  assert.equal(p.examen('python', 'examen-basico').mejor, 75);
+  p.preguntasListas('python', 'examen-intermedio', [1, 0]);
+  p._d = null; // como al recargar la página
+  assert.equal(p.preguntasListas('python', 'examen-intermedio').join(), '1,0');
+  assert.equal(p.examen('python', 'examen-intermedio'), null);
+  assert.equal(p.preguntasListas('python', 'examen-intermedio', null), null);
 });
 
 /* ---------- Motor de Python ---------- */

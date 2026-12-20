@@ -90,7 +90,7 @@ function renderReproductor(curso, item) {
       const id = marcar.dataset.marcar;
       const it = curso.porId.get(id);
       if (it.tipo === 'examen' && !Progreso.completada(curso.id, id)) {
-        toast('Los exámenes se completan al aprobarlos con 70% o más.', 'info');
+        toast(`Este examen se completa al aprobarlo: necesitas ${requisitoExamen(curso, it)}.`, 'info');
         return;
       }
       alternarCompletada(curso, it, item);
@@ -241,7 +241,7 @@ function pintarFinClase(curso, item) {
     const ex = Progreso.examen(curso.id, item.id);
     estado = hecho
       ? `<div class="fin-estado es-ok">${icono('trophy')}<div><strong>¡Examen aprobado!</strong><span>Tu mejor resultado: ${ex.mejor}%</span></div></div>`
-      : `<div class="fin-estado">${icono('quiz')}<div><strong>Aprueba el examen para completar el nivel</strong><span>Necesitas 70% o más.${ex ? ` Tu mejor resultado: ${ex.mejor}%.` : ''}</span></div></div>`;
+      : `<div class="fin-estado">${icono('quiz')}<div><strong>Aprueba el examen para completar el nivel</strong><span>Necesitas ${requisitoExamen(curso, item)}.${ex ? ` Tu mejor resultado: ${ex.mejor}%.` : ''}</span></div></div>`;
   } else {
     estado = hecho
       ? `<div class="fin-estado es-ok">${icono('check')}<div><strong>Clase completada</strong><span>¡Buen trabajo! Sigue así.</span></div>

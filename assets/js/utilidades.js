@@ -1,7 +1,7 @@
 /* utilidades.js — piezas compartidas: iconos, resaltado de código, progreso,
    tema claro/oscuro, notificaciones y pequeñas animaciones. */
 
-const VERSION = '1.7.0';  // súbelo al publicar cambios (evita que el navegador use archivos viejos)
+const VERSION = '1.8.0';  // súbelo al publicar cambios (evita que el navegador use archivos viejos)
 
 /* ---------- Texto ---------- */
 function esc(s) {
@@ -155,11 +155,11 @@ const Progreso = {
     c.ultima = item; c.visitado = Date.now();
     this.guardar();
   },
-  registrarExamen(curso, item, pct) {
+  registrarExamen(curso, item, pct, aprobado) {
     const c = this.curso(curso);
     const e = c.examenes[item] || (c.examenes[item] = { mejor: 0, intentos: 0 });
     e.intentos++; e.mejor = Math.max(e.mejor, pct); e.ultimo = pct;
-    if (pct >= 70) c.completadas[item] = c.completadas[item] || Date.now();
+    if (aprobado) c.completadas[item] = c.completadas[item] || Date.now();
     this.guardar();
     return e;
   },
@@ -171,6 +171,17 @@ const Progreso = {
     c.retos ||= {};
     c.retos[r.join('/')] ||= Date.now();
     this.guardar();
+  },
+  /** Respuestas de un examen al que solo le falta la parte práctica (null para borrarlas). */
+  preguntasListas(curso, item, respuestas) {
+    const c = this.curso(curso);
+    if (respuestas !== undefined) {
+      c.enCurso ||= {};
+      if (respuestas) c.enCurso[item] = respuestas; else delete c.enCurso[item];
+      this.guardar();
+    }
+    const r = c.enCurso?.[item];
+    return Array.isArray(r) ? r : null;
   },
   examen(curso, item) { return this.curso(curso).examenes[item] || null; },
   reiniciar(curso) { delete this.datos()[curso]; this.guardar(); },

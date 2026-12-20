@@ -1,13 +1,44 @@
-/* examen.js — examen interactivo: una pregunta a la vez, retroalimentación
-   inmediata, resultado final con revisión y parte práctica. */
+/* examen.js — examen interactivo: una pregunta a la vez con retroalimentación
+   inmediata, parte práctica que se corrige sola y resultado con revisión. */
 
 const APROBAR = 70;
+const PESO_PRACTICA = 30; // el resto de la nota son las preguntas
 const LETRAS = ['A', 'B', 'C', 'D', 'E', 'F'];
+
+/** Nota de 0 a 100. Sin ejercicios corregibles, las preguntas valen todo. */
+function calcularNota(aciertos, preguntas, resueltos, ejercicios) {
+  const peso = ejercicios ? PESO_PRACTICA : 0;
+  return Math.round((100 - peso) * aciertos / preguntas + (ejercicios ? peso * resueltos / ejercicios : 0));
+}
+
+/** Además de la nota, hay que resolver al menos un ejercicio (si el examen los tiene). */
+function apruebaExamen(nota, resueltos, ejercicios) {
+  return nota >= APROBAR && (!ejercicios || resueltos > 0);
+}
+
+/** Rutas de los ejercicios que cuentan para la nota: los que se corrigen solos. */
+function ejerciciosExamen(curso, item) {
+  if (!EJECUTABLES.includes(curso.lenguaje)) return [];
+  return (item.datos.practical || []).map((r, i) => (r.casos ? `${curso.id}/${item.id}/reto-${i + 1}` : null)).filter(Boolean);
+}
+
+function requisitoExamen(curso, item) {
+  return `${APROBAR}% o más${ejerciciosExamen(curso, item).length ? ' y al menos 1 ejercicio resuelto' : ''}`;
+}
 
 function renderExamen(cont, curso, item) {
   const ex = item.datos;
   const preguntas = ex.questions || [];
-  const st = { fase: 'intro', i: 0, respuestas: [], comprobada: false };
+  const st = { fase: 'intro', i: 0, respuestas: [], comprobada: false }; // fases: intro, pregunta, practica, resultado
+  const ruta = (i) => `${curso.id}/${item.id}/reto-${i + 1}`;
+  const practica = ejerciciosExamen(curso, item);
+  const resueltos = () => practica.filter(r => Progreso.retoResuelto(r)).length;
+  const aciertos = () => preguntas.filter((q, j) => st.respuestas[j] === q.correct).length;
+  const puntos = (n) => String(Math.round(PESO_PRACTICA * n / practica.length * 10) / 10).replace('.', ',');
+
+  // Preguntas ya respondidas a falta de la parte práctica: se puede salir y volver
+  const guardadas = Progreso.preguntasListas(curso.id, item.id);
+  if (practica.length && guardadas?.length === preguntas.length) Object.assign(st, { fase: 'practica', respuestas: guardadas });
 
   cont.innerHTML = `
     <div class="examen">
@@ -16,21 +47,45 @@ function renderExamen(cont, curso, item) {
     ${ex.practical && ex.practical.length ? `
       <section class="examen-practica">
         <div class="examen-cab"><h2>${icono('code')} Parte práctica</h2>
-        <p>Resuelve estos ejercicios de código para completar tu preparación. No se califican automáticamente:
-        compara tu solución con la propuesta cuando termines.</p></div>
+        <p>${practica.length
+          ? `Vale el ${PESO_PRACTICA}% de la nota. Resuelve cada ejercicio y pulsa Comprobar. La solución aparece cuando entregas el examen.`
+          : 'Resuelve estos ejercicios de código para completar tu preparación.'}</p></div>
         <div id="examenRetos"></div>
+        <div class="ex-entrega" hidden></div>
       </section>` : ''}`;
 
-  if (ex.practical) {
-    const retos = cont.querySelector('#examenRetos');
-    ex.practical.forEach((r, i) => retos.appendChild(crearReto(r, curso.lenguaje, i + 1, `${curso.id}/${item.id}/reto-${i + 1}`)));
-  }
+  const retos = (ex.practical || []).map((r, i) => crearReto(r, curso.lenguaje, i + 1, ruta(i), () => { if (st.fase === 'practica') pintar(); }));
+  cont.querySelector('#examenRetos')?.append(...retos);
   const tarjeta = cont.querySelector('#examenTarjeta');
 
   function pintar() {
     if (st.fase === 'intro') pintarIntro();
     else if (st.fase === 'pregunta') pintarPregunta();
+    else if (st.fase === 'practica') pintarPractica();
     else pintarResultado();
+    const verSolucion = !practica.length || st.fase === 'resultado' || Progreso.completada(curso.id, item.id);
+    retos.forEach(r => r.permitirSolucion(verSolucion));
+    const entrega = cont.querySelector('.ex-entrega');
+    if (entrega) {
+      entrega.hidden = st.fase !== 'practica';
+      entrega.innerHTML = entrega.hidden ? '' : `<span>${estadoPractica()}</span>
+        <button class="btn btn--primario" type="button" data-ex="entregar">Entregar examen ${icono('arrow-right')}</button>`;
+    }
+  }
+
+  function estadoPractica() {
+    const faltan = practica.length - resueltos();
+    if (faltan === practica.length) return `Ejercicios resueltos: <strong>0 de ${practica.length}</strong>. Necesitas al menos 1 para aprobar.`;
+    return faltan ? `Ejercicios resueltos: <strong>${resueltos()} de ${practica.length}</strong>. ${faltan === 1 ? 'El que falta vale' : 'Los que faltan valen'} ${puntos(faltan)} puntos.`
+      : '¡Resolviste todos los ejercicios! Ya puedes entregar.';
+  }
+
+  function entregar() {
+    Progreso.preguntasListas(curso.id, item.id, null);
+    st.fase = 'resultado';
+    pintar();
+    enfocar('.ex-resultado h2');
+    tarjeta.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   /** Al repintar se pierde el foco; se devuelve al lugar lógico para usar solo el teclado. */
@@ -44,12 +99,14 @@ function renderExamen(cont, curso, item) {
         <h2>${esc(item.titulo)}</h2>
         <p>${esc(ex.intro || '')}</p>
         <div class="ex-reglas">
-          <div><strong>${preguntas.length}</strong><span>preguntas</span></div>
+          <div><strong>${preguntas.length}</strong><span>preguntas${practica.length ? ` (${100 - PESO_PRACTICA}%)` : ''}</span></div>
+          ${practica.length ? `<div><strong>${practica.length}</strong><span>${practica.length === 1 ? 'ejercicio' : 'ejercicios'} (${PESO_PRACTICA}%)</span></div>` : ''}
           <div><strong>${APROBAR}%</strong><span>para aprobar</span></div>
           <div><strong>${previo ? previo.mejor + '%' : '—'}</strong><span>tu mejor resultado</span></div>
         </div>
         <ul class="ex-consejos">
           <li>${icono('check')} Verás si acertaste después de cada pregunta, con su explicación.</li>
+          ${practica.length ? `<li>${icono('check')} Después de las preguntas resuelves los ejercicios de código y entregas. Necesitas al menos 1 para aprobar. Los que ya resolviste siguen contando.</li>` : ''}
           <li>${icono('check')} Puedes repetir el examen las veces que quieras.</li>
           <li>${icono('check')} Atajos: teclas <kbd>1</kbd>–<kbd>4</kbd> para elegir y <kbd>Enter</kbd> para avanzar.</li>
         </ul>
@@ -90,19 +147,34 @@ function renderExamen(cont, curso, item) {
         <div class="ex-acciones">
           <button class="btn btn--suave" type="button" data-ex="salir">Salir</button>
           ${st.comprobada
-            ? `<button class="btn btn--primario" type="button" data-ex="siguiente">${st.i + 1 < preguntas.length ? 'Siguiente pregunta' : 'Ver resultado'} ${icono('arrow-right')}</button>`
+            ? `<button class="btn btn--primario" type="button" data-ex="siguiente">${st.i + 1 < preguntas.length ? 'Siguiente pregunta' : practica.length ? 'Ir a la parte práctica' : 'Ver resultado'} ${icono('arrow-right')}</button>`
             : `<button class="btn btn--primario" type="button" data-ex="comprobar" ${elegida == null ? 'disabled' : ''}>Comprobar</button>`}
         </div>
       </div>`;
   }
 
+  function pintarPractica() {
+    tarjeta.innerHTML = `
+      <div class="ex-intro">
+        <span class="ex-intro-ico">${icono('code')}</span>
+        <h2 tabindex="-1">Ahora, la parte práctica</h2>
+        <p>Terminaste las preguntas: ${aciertos()} de ${preguntas.length} correctas. Resuelve los ejercicios de abajo y entrega el examen.
+        Si sales, tus respuestas quedan guardadas.</p>
+        <p class="ex-practica-estado" role="status">${estadoPractica()}</p>
+        <div class="ex-acciones ex-acciones--centro">
+          <button class="btn btn--borde" type="button" data-ex="repetir">${icono('reset')} Repetir las preguntas</button>
+          <button class="btn btn--primario" type="button" data-ex="ejercicios">Ir a los ejercicios ${icono('arrow-right')}</button>
+        </div>
+      </div>`;
+  }
+
   function pintarResultado() {
-    const aciertos = preguntas.filter((q, j) => st.respuestas[j] === q.correct).length;
-    const pct = Math.round((aciertos / preguntas.length) * 100);
+    const bien = aciertos(), hechos = resueltos();
+    const pct = calcularNota(bien, preguntas.length, hechos, practica.length);
     const antes = estadoLogros(curso, item);
     const yaAprobado = Progreso.completada(curso.id, item.id);
-    const reg = Progreso.registrarExamen(curso.id, item.id, pct);
-    const aprobo = pct >= APROBAR;
+    const aprobo = apruebaExamen(pct, hechos, practica.length);
+    const reg = Progreso.registrarExamen(curso.id, item.id, pct, aprobo);
     const hubo = (aprobo && !yaAprobado) ? celebrar(curso, item, antes) : false;
     if (aprobo && !hubo) confeti();
     refrescarAula(curso, item);
@@ -111,10 +183,10 @@ function renderExamen(cont, curso, item) {
       <div class="ex-resultado ${aprobo ? 'es-ok' : 'es-mal'}">
         ${anillo(pct, 132, 12)}
         <h2 tabindex="-1">${aprobo ? '¡Aprobaste el examen!' : 'Sigue practicando'}</h2>
-        <p>${aprobo ? 'Excelente trabajo: dominas los temas de este nivel.' : `Necesitas ${APROBAR}% para aprobar. Repasa las clases del nivel y vuelve a intentarlo: ¡tú puedes!`}</p>
+        <p>${aprobo ? 'Excelente trabajo: dominas los temas de este nivel.' : pct >= APROBAR ? 'Tu nota alcanza, pero falta resolver al menos 1 ejercicio de código. Complétalo y vuelve a intentarlo: ¡tú puedes!' : `Necesitas ${APROBAR}% para aprobar. ${hechos < practica.length ? 'Los ejercicios que faltan también suman: complétalos' : 'Repasa las clases del nivel'} y vuelve a intentarlo: ¡tú puedes!`}</p>
         <div class="ex-reglas">
-          <div><strong>${aciertos}</strong><span>correctas</span></div>
-          <div><strong>${preguntas.length - aciertos}</strong><span>incorrectas</span></div>
+          <div><strong>${bien} de ${preguntas.length}</strong><span>preguntas correctas</span></div>
+          ${practica.length ? `<div><strong>${hechos} de ${practica.length}</strong><span>ejercicios resueltos</span></div>` : ''}
           <div><strong>${reg.mejor}%</strong><span>mejor resultado</span></div>
         </div>
         <div class="ex-acciones ex-acciones--centro">
@@ -139,15 +211,22 @@ function renderExamen(cont, curso, item) {
     const b = e.target.closest('[data-ex]');
     if (!b) return;
     const a = b.dataset.ex;
-    if (a === 'empezar' || a === 'repetir') { Object.assign(st, { fase: 'pregunta', i: 0, respuestas: [], comprobada: false }); pintar(); enfocar('.ex-enunciado'); tarjeta.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    if (a === 'empezar' || a === 'repetir') { Progreso.preguntasListas(curso.id, item.id, null); Object.assign(st, { fase: 'pregunta', i: 0, respuestas: [], comprobada: false }); pintar(); enfocar('.ex-enunciado'); tarjeta.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     else if (a === 'comprobar') { st.comprobada = true; pintar(); enfocar('[data-ex="siguiente"]'); }
     else if (a === 'siguiente') {
       st.comprobada = false;
-      if (st.i + 1 < preguntas.length) st.i++; else st.fase = 'resultado';
+      if (st.i + 1 < preguntas.length) st.i++;
+      else if (!practica.length) { entregar(); return; }
+      else { st.fase = 'practica'; Progreso.preguntasListas(curso.id, item.id, st.respuestas); }
       pintar();
-      enfocar('.ex-enunciado, .ex-resultado h2');
+      enfocar('.ex-enunciado, .ex-intro h2');
+    } else if (a === 'ejercicios') {
+      const destino = retos.find((_, i) => practica.includes(ruta(i)) && !Progreso.retoResuelto(ruta(i))) || cont.querySelector('.ex-entrega');
+      destino.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } else if (a === 'salir') { st.fase = 'intro'; pintar(); enfocar('[data-ex="empezar"]'); }
   });
+
+  cont.querySelector('.ex-entrega')?.addEventListener('click', (e) => { if (e.target.closest('[data-ex="entregar"]')) entregar(); });
 
   const teclas = (e) => {
     if (!tarjeta.isConnected) { document.removeEventListener('keydown', teclas); return; }

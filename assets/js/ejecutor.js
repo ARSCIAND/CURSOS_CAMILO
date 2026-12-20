@@ -434,7 +434,9 @@ function crearCodigo(titulo, codigo, lenguaje = 'python') {
 }
 
 /* ---------- Reto práctico (ejercicio) ---------- */
-function crearReto(ej, lenguaje = 'python', numero = null, ruta = null) {
+/** alResolver() se llama cuando la solución pasa todas las comprobaciones.
+    raiz.permitirSolucion(false) esconde "Ver solución" (exámenes sin entregar). */
+function crearReto(ej, lenguaje = 'python', numero = null, ruta = null, alResolver = () => {}) {
   const raiz = document.createElement('section');
   raiz.className = 'reto';
   const partes = String(ej.title || '').split(':');
@@ -490,8 +492,20 @@ function crearReto(ej, lenguaje = 'python', numero = null, ruta = null) {
     boton.querySelector('span').textContent = 'Comprobar';
     if (r.detenido) { caja.innerHTML = ''; return; }
     caja.innerHTML = pintarComprobacion(r);
-    if (r.casos && r.casos.length === ej.casos.length && r.casos.every(c => c.ok) && ruta) { Progreso.resolverReto(ruta); marcar(); }
+    if (r.casos && r.casos.length === ej.casos.length && r.casos.every(c => c.ok) && ruta) { Progreso.resolverReto(ruta); marcar(); alResolver(); }
   }
+
+  function abrirSolucion(abrir) {
+    const b = q('[data-r="ver"]');
+    q('.reto-sol-cuerpo').hidden = !abrir;
+    b.setAttribute('aria-expanded', abrir);
+    b.querySelector('span').textContent = abrir ? 'Ocultar solución' : 'Ver solución';
+  }
+  raiz.permitirSolucion = (si) => {
+    if (!ej.solution) return;
+    q('[data-r="ver"]').hidden = !si;
+    if (!si) abrirSolucion(false);
+  };
 
   raiz.addEventListener('click', (e) => {
     const b = e.target.closest('[data-r]');
@@ -499,12 +513,8 @@ function crearReto(ej, lenguaje = 'python', numero = null, ruta = null) {
     const a = b.dataset.r;
     if (a === 'comprobar') comprobar(b);
     else if (a === 'pista') darPista(b);
-    else if (a === 'ver') {
-      const cuerpo = q('.reto-sol-cuerpo');
-      cuerpo.hidden = !cuerpo.hidden;
-      b.setAttribute('aria-expanded', !cuerpo.hidden);
-      b.querySelector('span').textContent = cuerpo.hidden ? 'Ver solución' : 'Ocultar solución';
-    } else if (a === 'cargar') {
+    else if (a === 'ver') abrirSolucion(q('.reto-sol-cuerpo').hidden);
+    else if (a === 'cargar') {
       editor.establecerCodigo(ej.solution);
       editor.scrollIntoView({ behavior: 'smooth', block: 'center' });
       editor.ejecutar();

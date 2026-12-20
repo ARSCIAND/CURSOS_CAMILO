@@ -24,7 +24,8 @@ No abras `index.html` con doble clic: el navegador bloquea la carga de Python fu
   y cómo practicar en tu computador con VS Code.
 - **Aula:** temario lateral con progreso, temas de la clase, editor con colores, números de línea y
   sangría automática, retos con solución, índice de la clase y botón «Completar y continuar».
-- **Exámenes:** una pregunta a la vez, explicación inmediata, resultado con revisión y parte práctica.
+- **Exámenes:** preguntas con explicación inmediata (70% de la nota) y ejercicios de código que se corrigen
+  solos (30%). Se aprueba con 70 y al menos un ejercicio resuelto. La solución de los ejercicios aparece al entregar.
 - **Playground** (`#/playground`) y **Mi aprendizaje** (`#/mi-aprendizaje`).
 - Tema claro y oscuro, buscador global (tecla `/`) y diseño adaptado a celular.
 
@@ -48,7 +49,12 @@ un archivo) ocurre otra vez con cada respuesta.
 Los ejercicios con comprobaciones muestran el botón **Comprobar**, y los que tienen pistas, **Dame una pista**.
 Se escriben en `cursos/python/comprobaciones.js` (nivel Básico; el formato está explicado al inicio) y
 en `comprobaciones-intermedio.js` y `comprobaciones-avanzado.js`. Cubren los 69 ejercicios de los tres niveles,
-incluidos los 6 de los exámenes, que no suman a la nota. Si alguien reporta una solución correcta que se rechaza, agrégala a `pruebas/respuestas.mjs` y ajusta la comprobación.
+incluidos los 6 de los exámenes. Si alguien reporta una solución correcta que se rechaza, agrégala a
+`pruebas/respuestas.mjs` y ajusta la comprobación.
+
+En los exámenes, cada ejercicio vale lo mismo y cuenta solo si pasa todas sus comprobaciones. El peso está en
+`PESO_PRACTICA` (`assets/js/examen.js`). Un ejercicio sin comprobaciones no cuenta; si ninguno las tiene, las
+preguntas valen el 100%.
 
 ## Pruebas
 

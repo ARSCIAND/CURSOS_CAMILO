@@ -903,6 +903,8 @@ body.modo-aula .vista > * { animation: none; }
 .ex-revision li > * { display: block; }
 .ex-revision li span { font-size: .9rem; color: var(--text-2); margin-top: 4px; }
 .ex-revision li em { font-size: .86rem; color: var(--text-3); margin-top: 4px; }
+.ex-intro > .ex-practica-estado { margin-top: 14px; color: var(--text); }
+.ex-entrega { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-top: 24px; padding: 18px 20px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); color: var(--text-2); }
 .examen-practica { margin-top: 48px; }
 .examen-cab h2 { display: flex; align-items: center; gap: 10px; font-size: 1.45rem; scroll-margin-top: calc(var(--aula-top) + 20px); }
 .examen-cab p { color: var(--text-2); }
