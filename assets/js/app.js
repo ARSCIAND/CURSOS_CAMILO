@@ -86,6 +86,11 @@ function iniciarCabecera() {
   const header = document.getElementById('sitioHeader');
   const sombra = () => header.classList.toggle('con-sombra', window.scrollY > 8);
   window.addEventListener('scroll', sombra, { passive: true });
+  // Barra de lectura del aula: qué parte de la clase se ha recorrido
+  window.addEventListener('scroll', () => {
+    const total = document.documentElement.scrollHeight - window.innerHeight;
+    document.getElementById('lectura')?.style.setProperty('--leido', total > 0 ? Math.min(1, window.scrollY / total) : 0);
+  }, { passive: true });
 
   iniciarBuscador();
 }

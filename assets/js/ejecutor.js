@@ -88,7 +88,7 @@ const EJECUTABLES = ['python'];
 const LENGUAJES = { python: 'Python', javascript: 'JavaScript', java: 'Java', sql: 'SQL', texto: 'Texto' };
 
 /* ---------- Editor ejecutable ---------- */
-function crearEditor({ codigo = '', titulo = 'Código', tipo = 'ejemplo', lenguaje = 'python', lineasMin = 3 } = {}) {
+function crearEditor({ codigo = '', titulo = 'Código', tipo = 'ejemplo', lenguaje = 'python', lineasMin = 3, precarga = true } = {}) {
   const raiz = document.createElement('div');
   raiz.className = 'ed ed--' + tipo;
   raiz.innerHTML = `
@@ -187,7 +187,7 @@ function crearEditor({ codigo = '', titulo = 'Código', tipo = 'ejemplo', lengua
       if (sangria) { e.preventDefault(); insertarTexto(ta, '\n' + sangria); }
     }
   });
-  raiz.addEventListener('pointerenter', () => { if (lenguaje === 'python') Motor.precargar(); }, { once: true });
+  raiz.addEventListener('pointerenter', () => { if (precarga && lenguaje === 'python') Motor.precargar(); }, { once: true });
   ta.addEventListener('focus', () => { if (lenguaje === 'python') Motor.precargar(); }, { once: true });
 
   raiz.addEventListener('click', async (e) => {

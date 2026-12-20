@@ -23,6 +23,7 @@ function renderReproductor(curso, item) {
         <div class="aula-prog" id="aulaProg"></div>
         <button class="icono-btn" type="button" data-accion="tema" aria-label="Cambiar tema"></button>
       </div>
+      <span class="lectura" id="lectura" aria-hidden="true"></span>
     </header>
 
     <aside class="aula-lado" id="aulaLado" aria-label="Contenido del curso"></aside>

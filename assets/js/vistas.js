@@ -119,6 +119,7 @@ function renderInicio() {
         </ul>
       </div>
       <div class="hero-visual" aria-hidden="true">
+        <span class="hero-orbita"></span>
         <div class="ventana">
           <div class="ventana-barra"><span class="ed-puntos"><i></i><i></i><i></i></span><span>primer_programa.py</span></div>
           <pre class="ventana-codigo" id="heroCodigo"></pre>
@@ -151,13 +152,15 @@ function renderInicio() {
     <div class="rejilla-cursos">${CATALOGO.map(m => tarjetaCurso(m)).join('')}</div>
   </section>
 
+  ${primero ? mosaicoInicio(primero) : ''}
+
   <section class="contenedor bloque">
     <div class="bloque-cab bloque-cab--centro"><div><span class="sobretitulo">Cómo funciona</span><h2>Aprender aquí es muy sencillo</h2></div></div>
     <div class="pasos">
-      <div class="paso"><span class="paso-ico">${icono('book')}</span><h3>1. Elige un curso</h3><p>Cada curso está organizado en niveles y secciones cortas, de lo más fácil a lo más avanzado.</p></div>
-      <div class="paso"><span class="paso-ico">${icono('play')}</span><h3>2. Aprende con clases breves</h3><p>Explicaciones claras con ejemplos reales que puedes modificar y ejecutar.</p></div>
-      <div class="paso"><span class="paso-ico">${icono('code')}</span><h3>3. Practica en el navegador</h3><p>Resuelve retos escribiendo código de verdad, sin instalar ningún programa.</p></div>
-      <div class="paso"><span class="paso-ico">${icono('trophy')}</span><h3>4. Mide tu avance</h3><p>Presenta los exámenes de cada nivel y sigue tu progreso clase a clase.</p></div>
+      <div class="paso"><span class="paso-num" aria-hidden="true">1</span><span class="paso-ico">${icono('book')}</span><h3>Elige un curso</h3><p>Cada curso está organizado en niveles y secciones cortas, de lo más fácil a lo más avanzado.</p></div>
+      <div class="paso"><span class="paso-num" aria-hidden="true">2</span><span class="paso-ico">${icono('play')}</span><h3>Aprende con clases breves</h3><p>Explicaciones claras con ejemplos reales que puedes modificar y ejecutar.</p></div>
+      <div class="paso"><span class="paso-num" aria-hidden="true">3</span><span class="paso-ico">${icono('code')}</span><h3>Practica en el navegador</h3><p>Resuelve retos escribiendo código de verdad, sin instalar ningún programa.</p></div>
+      <div class="paso"><span class="paso-num" aria-hidden="true">4</span><span class="paso-ico">${icono('trophy')}</span><h3>Mide tu avance</h3><p>Presenta los exámenes de cada nivel y sigue tu progreso clase a clase.</p></div>
     </div>
   </section>
 
@@ -169,6 +172,52 @@ function renderInicio() {
   </section>`;
 
   animarCodigoHero();
+  if (primero) activarMosaico(primero);
+  document.querySelectorAll('.cifra strong').forEach(contar);
+  revelar('.cifra, .tarjeta-curso, .mz, .paso, .cta-final');
+}
+
+/* ---------- Mosaico: lo que se puede hacer en la plataforma ---------- */
+
+function mosaicoInicio(curso) {
+  const pr = Plataforma.progreso(curso);
+  const proyecto = curso.items.find(i => i.tipo === 'proyecto');
+  return `<section class="contenedor bloque">
+    <div class="bloque-cab bloque-cab--centro"><div><span class="sobretitulo">Pruébalo ahora</span><h2>Se aprende haciendo</h2>
+      <p class="bloque-desc">Esto es lo que encontrarás en cada clase. Puedes tocarlo todo.</p></div></div>
+    <div class="mosaico">
+      <div class="mz mz--editor" id="mzEditor"><h3>Escribe código y ejecútalo aquí mismo</h3>
+        <p>Cambia el nombre o los números y pulsa <strong>Ejecutar</strong>. No puedes dañar nada.</p></div>
+      <div class="mz mz--examen" id="mzExamen"><h3>Ponte a prueba</h3>
+        <p>¿Qué muestra <code>print(2 ** 3)</code>?</p>
+        <div class="mini-opciones">${['6', '8', '9'].map(o => `<button type="button" data-op="${o}">${o}</button>`).join('')}</div>
+        <p class="mini-retro" aria-live="polite">Elige una respuesta.</p></div>
+      <a class="mz mz--avance" href="#/mi-aprendizaje">${anillo(pr.pct, 84, 8)}<div><h3>Sigue tu avance</h3>
+        <p>${pr.hechos} de ${pr.total} partes completadas.</p></div></a>
+      <a class="mz mz--local" href="#/curso/${curso.id}"><span class="paso-ico" style="margin-left:0">${icono('monitor')}</span><h3>También en tu computador</h3>
+        <p>Instrucciones paso a paso para ejecutar todo en Visual Studio Code.</p></a>
+      ${proyecto ? `<a class="mz mz--proyecto" href="#/curso/${curso.id}/${proyecto.id}">${icono('rocket')}<div><h3>${esc(proyecto.titulo)}</h3>
+        <p>Cierra el curso construyendo una aplicación completa con lo que aprendiste.</p></div></a>` : ''}
+    </div>
+  </section>`;
+}
+
+function activarMosaico(curso) {
+  document.getElementById('mzEditor').appendChild(crearEditor({
+    titulo: 'pruebame.py', lenguaje: curso.lenguaje, precarga: false,
+    codigo: 'nombre = "Camila"\nnotas = [4.5, 3.8, 5.0]\n\npromedio = sum(notas) / len(notas)\nprint(f"{nombre}, tu promedio es {promedio:.1f}")\n\nif promedio >= 3:\n    print("¡Aprobaste! 🎉")\nelse:\n    print("Sigue practicando")\n',
+  }));
+  const caja = document.getElementById('mzExamen');
+  caja.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-op]');
+    if (!b) return;
+    const ok = b.dataset.op === '8';
+    caja.querySelectorAll('[data-op]').forEach(x => x.classList.remove('es-ok', 'es-mal'));
+    b.classList.add(ok ? 'es-ok' : 'es-mal');
+    caja.querySelector('.mini-retro').textContent = ok
+      ? '¡Correcto! ** eleva a una potencia: 2 × 2 × 2 = 8.'
+      : 'Casi. ** no multiplica: eleva a una potencia. Intenta otra vez.';
+  });
 }
 
 function animarCodigoHero() {
@@ -327,6 +376,8 @@ function renderCurso(curso) {
       ${empezado ? `<section class="bloque-curso"><button class="enlace enlace--peligro" id="reiniciarCurso" type="button">${icono('reset')} Reiniciar mi progreso en este curso</button></section>` : ''}
     </div>
   </div>`;
+
+  revelar('.aprenderas, .nivel-tarjeta, .pasos-local li');
 
   const expandir = document.getElementById('expandirTodo');
   expandir.addEventListener('click', () => {
@@ -500,15 +551,29 @@ function renderMiAprendizaje() {
           <div class="mi-curso-txt">
             <h3><a href="#/curso/${c.id}">${esc(c.titulo)}</a></h3>
             <div class="tc-progreso">${barra(p.pct)}<span>${p.hechos} de ${p.total} · ${p.pct}%</span></div>
-            <div class="mi-curso-niveles">${c.niveles.map(n => { const pn = Plataforma.progreso(c, n.items);
-              return `<span class="${pn.pct === 100 ? 'ok' : ''}">${pn.pct === 100 ? icono('check') : ''}${esc(n.titulo)} ${pn.pct}%</span>`; }).join('')}</div>
           </div>
           <a class="btn btn--primario" href="#/curso/${c.id}/${sig.id}">${p.pct === 100 ? 'Repasar' : 'Continuar'} ${icono('arrow-right')}</a>
-        </div>`; }).join('')}</div>`
+        </div>${tablaProgreso(c)}`; }).join('')}</div>`
     : `<div class="vacio vacio--grande">${icono('sparkles')}<h3>Todavía no has empezado ningún curso</h3>
         <p>Elige tu primer curso y da el primer paso. ¡Es más fácil de lo que crees!</p>
         <a class="btn btn--primario" href="#/cursos">Explorar cursos</a></div>`}
   </section>`;
+}
+
+/** Panel de progreso del estudiante: una fila por nivel */
+function tablaProgreso(curso) {
+  return `<div class="tabla-scroll"><table class="tabla">
+    <thead><tr><th scope="col">Nivel</th><th scope="col">Estado</th><th scope="col">Avance</th><th scope="col">Examen</th></tr></thead>
+    <tbody>${curso.niveles.map(n => {
+      const p = Plataforma.progreso(curso, n.items);
+      const ex = n.items.find(i => i.tipo === 'examen');
+      const nota = ex && Progreso.examen(curso.id, ex.id);
+      const [clase, texto] = p.pct === 100 ? ['estado--ok', 'Completado'] : p.hechos ? ['estado--curso', 'En proceso'] : ['', 'Por empezar'];
+      return `<tr><th scope="row">${esc(n.titulo)}</th>
+        <td><span class="estado ${clase}">${texto}</span></td>
+        <td><div class="tc-progreso">${barra(p.pct)}<span>${p.hechos}/${p.total}</span></div></td>
+        <td>${!ex ? 'No tiene' : nota ? `Mejor nota: ${nota.mejor}%` : 'Sin presentar'}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
 }
 
 /* ================= 404 ================= */

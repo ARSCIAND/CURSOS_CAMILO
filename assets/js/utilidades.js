@@ -1,7 +1,7 @@
 /* utilidades.js — piezas compartidas: iconos, resaltado de código, progreso,
    tema claro/oscuro, notificaciones y pequeñas animaciones. */
 
-const VERSION = '1.0.1';  // súbelo al publicar cambios (evita que el navegador use archivos viejos)
+const VERSION = '1.1.0';  // súbelo al publicar cambios (evita que el navegador use archivos viejos)
 
 /* ---------- Texto ---------- */
 function esc(s) {
@@ -198,6 +198,42 @@ function toast(html, tipo = 'info', ms = 3400) {
 }
 
 const reducirMovimiento = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Muestra los elementos con una entrada suave cuando llegan a la pantalla.
+    Los que ya se ven, o si se pidió menos movimiento, no se tocan. */
+function revelar(selector) {
+  if (reducirMovimiento()) return;
+  const obs = new IntersectionObserver((entradas) => {
+    entradas.filter(e => e.isIntersecting).forEach((e, i) => {
+      e.target.style.setProperty('--orden', i);
+      e.target.classList.replace('por-revelar', 'revelado');
+      obs.unobserve(e.target);
+    });
+  }, { rootMargin: '0px 0px -6% 0px' });
+  document.querySelectorAll(selector).forEach((el) => {
+    if (el.getBoundingClientRect().top < window.innerHeight) return;
+    el.classList.add('por-revelar');
+    obs.observe(el);
+  });
+}
+
+/** Cuenta desde 0 hasta el número que contiene el elemento. */
+function contar(el) {
+  const fin = parseInt(el.textContent, 10);
+  if (reducirMovimiento() || !fin) return;
+  const obs = new IntersectionObserver(([e]) => {
+    if (!e.isIntersecting) return;
+    obs.disconnect();
+    const t0 = performance.now();
+    const paso = (t) => {
+      const x = Math.min(1, Math.max(0, (t - t0) / 1100));
+      el.textContent = Math.round(fin * (1 - (1 - x) ** 3));
+      if (x < 1) requestAnimationFrame(paso);
+    };
+    requestAnimationFrame(paso);
+  });
+  obs.observe(el);
+}
 
 function confeti() {
   if (reducirMovimiento()) return;
