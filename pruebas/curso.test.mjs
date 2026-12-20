@@ -44,6 +44,57 @@ test('la versión es la misma en utilidades.js e index.html', () => {
   for (const [, x] of leer('index.html').matchAll(/\?v=([\d.]+)/g)) assert.equal(x, v);
 });
 
+/* ---------- Archivo de progreso ---------- */
+/** Un navegador nuevo, con su propio almacenamiento. */
+function equipo() {
+  const mem = {};
+  const c = vm.createContext({ console, window: { addEventListener() {}, matchMedia: () => ({ matches: false }) }, document: { addEventListener() {} },
+    localStorage: { getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = String(v); } } });
+  const js = ['assets/js/utilidades.js', 'assets/js/ejecutor.js', 'assets/js/copia.js', 'cursos/catalogo.js', 'assets/js/plataforma.js',
+    ...disponibles.flatMap(x => x.archivos)].map(leer).join('\n;');
+  vm.runInContext(js + '\n;globalThis.x = { Copia, Progreso, Borradores, Plataforma };', c);
+  return c.x;
+}
+
+test('el progreso viaja en el .md a otro equipo y continúa donde quedó', () => {
+  const a = equipo(), b = equipo();
+  a.Progreso.marcar('python', 'b1-intro');
+  a.Progreso.registrarExamen('python', 'examen-basico', 80);
+  a.Progreso.visitar('python', 'b3-operadores');
+  a.Borradores.guardar('python/b1-intro/reto-1', 'x = """\n```\nñ"""');
+  const md = a.Copia.crear();
+  assert.match(md, /- \[x\] .+\n- \[ \] /);
+  b.Progreso.visitar('python', 'b1-intro'); // abrió la primera clase antes de subirlo
+  const r = b.Copia.restaurar(md.replace(/\n/g, '\r\n')); // también si un editor cambia los saltos
+  assert.equal(r.nuevas, 2);
+  assert.equal(r.item.id, 'b3-operadores');
+  assert.equal(b.Progreso.examen('python', 'examen-basico').mejor, 80);
+  assert.equal(b.Borradores.leer('python/b1-intro/reto-1'), a.Borradores.leer('python/b1-intro/reto-1'));
+});
+
+test('subir un archivo viejo no quita avance ni código más nuevo', () => {
+  const a = equipo();
+  a.Progreso.visitar('python', 'b1-intro');
+  a.Borradores.guardar('p', 'viejo', 1000);
+  const md = a.Copia.crear();
+  a.Progreso.marcar('python', 'b1-intro');
+  a.Progreso.visitar('python', 'b2-variables');
+  a.Borradores.guardar('p', 'nuevo', 2000);
+  assert.equal(a.Copia.restaurar(md).item.id, 'b2-variables');
+  assert.equal(a.Progreso.completada('python', 'b1-intro'), true);
+  assert.equal(a.Borradores.leer('p'), 'nuevo');
+});
+
+test('rechaza archivos ajenos y limpia datos manipulados', () => {
+  const a = equipo();
+  for (const t of ['', '# Notas', '```json\n{"a":1}\n```', '{"app":"aula-codigo","progreso":null}']) assert.throws(() => a.Copia.restaurar(t));
+  a.Copia.restaurar(JSON.stringify({ app: 'aula-codigo', progreso: { python: { completadas: { falsa: 1 }, examenes: { 'examen-basico': { mejor: '<img src=x>', intentos: -4 } }, ultima: 'zzz' } }, codigo: { p: 5 } }));
+  assert.equal(a.Progreso.examen('python', 'examen-basico').mejor, 0);
+  assert.equal(a.Progreso.completada('python', 'falsa'), false);
+  assert.equal(a.Progreso.curso('python').ultima, null);
+  assert.equal(a.Borradores.leer('p'), null);
+});
+
 /* ---------- Motor de Python ---------- */
 vm.runInThisContext(leer('assets/js/motor-python.js'));
 const { loadPyodide } = createRequire(import.meta.url)(path.join(RAIZ, 'vendor/pyodide/pyodide.js'));

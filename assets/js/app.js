@@ -7,6 +7,7 @@
    #/curso/<curso>/<clase>    Aula (clase, examen o proyecto)
    #/playground               Consola libre
    #/mi-aprendizaje           Progreso del estudiante
+   #/subir-progreso           Igual, directo al apartado para subir el archivo
    #<clase>                   Enlaces antiguos (p. ej. #b1-intro) → se redirigen */
 
 async function enrutar() {
@@ -35,7 +36,7 @@ async function mostrar(partes) {
   if (!ruta) { renderInicio(); seccionNav = 'inicio'; }
   else if (ruta === 'cursos') { renderCatalogo(); seccionNav = 'cursos'; }
   else if (ruta === 'playground') { renderPlayground(); seccionNav = 'playground'; }
-  else if (ruta === 'mi-aprendizaje') { renderMiAprendizaje(); seccionNav = 'mi-aprendizaje'; }
+  else if (ruta === 'mi-aprendizaje' || ruta === 'subir-progreso') { renderMiAprendizaje(); seccionNav = 'mi-aprendizaje'; }
   else if (ruta === 'curso') {
     seccionNav = 'cursos';
     const meta = Plataforma.meta(a);
@@ -62,6 +63,11 @@ async function mostrar(partes) {
   // Lectores de pantalla y teclado: el foco pasa al título de la página nueva
   const h1 = visita > 1 && document.querySelector('#vista h1');
   if (h1) { h1.tabIndex = -1; h1.focus({ preventScroll: true }); }
+  if (ruta === 'subir-progreso') {
+    const s = document.querySelector('#subirProgreso h3');
+    s.scrollIntoView({ block: 'center', behavior: 'instant' });
+    s.focus({ preventScroll: true });
+  }
 }
 
 function actualizarTitulo([ruta, a, b]) {
@@ -69,6 +75,7 @@ function actualizarTitulo([ruta, a, b]) {
   if (ruta === 'cursos') t = 'Cursos';
   else if (ruta === 'playground') t = 'Playground';
   else if (ruta === 'mi-aprendizaje') t = 'Mi aprendizaje';
+  else if (ruta === 'subir-progreso') t = 'Subir progreso';
   else if (ruta === 'curso') {
     const c = Plataforma.cursos[a] || Plataforma.meta(a);
     const it = c && c.porId && b && c.porId.get(b);

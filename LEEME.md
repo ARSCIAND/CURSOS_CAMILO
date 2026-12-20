@@ -29,7 +29,9 @@ No abras `index.html` con doble clic: el navegador bloquea la carga de Python fu
 - Tema claro y oscuro, buscador global (tecla `/`) y diseño adaptado a celular.
 
 El progreso y el código de cada estudiante se guardan en su propio navegador (localStorage). En
-«Mi aprendizaje» puede descargar una copia y restaurarla en otro equipo.
+«Mi aprendizaje» puede descargar un archivo `.md` y, en **Subir progreso** (`#/subir-progreso`), cargarlo para
+continuar donde quedó. El archivo trae un resumen legible y un bloque de datos, que es lo único que lee la
+página. Subirlo suma avance, nunca lo borra; si un ejercicio cambió en los dos equipos, queda el más nuevo.
 
 ## Cómo se ejecuta Python
 
@@ -62,6 +64,7 @@ plataforma-cursos/
 │   └── js/
 │       ├── utilidades.js    Iconos, resaltado de código, progreso, tema
 │       ├── ejecutor.js      Editor de código y control del motor
+│       ├── copia.js         Descargar y subir el progreso (.md)
 │       ├── python-worker.js Python en segundo plano
 │       ├── motor-python.js  Cómo se ejecuta cada programa (input, asyncio, errores)
 │       ├── plataforma.js    Registro y carga de cursos

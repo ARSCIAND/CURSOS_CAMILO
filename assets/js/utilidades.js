@@ -1,7 +1,7 @@
 /* utilidades.js — piezas compartidas: iconos, resaltado de código, progreso,
    tema claro/oscuro, notificaciones y pequeñas animaciones. */
 
-const VERSION = '1.3.0';  // súbelo al publicar cambios (evita que el navegador use archivos viejos)
+const VERSION = '1.4.0';  // súbelo al publicar cambios (evita que el navegador use archivos viejos)
 
 /* ---------- Texto ---------- */
 function esc(s) {
@@ -171,50 +171,10 @@ const Progreso = {
   },
 };
 
-/* ---------- Tema claro / oscuro ---------- */
 // Si el estudiante avanza en otra pestaña, esta vuelve a leer los datos antes de guardar
 window.addEventListener('storage', (e) => { if (e.key === Progreso.clave || e.key === null) Progreso._d = null; });
 
-/* ---------- Copia de seguridad (progreso + código del estudiante) ---------- */
-const Copia = {
-  descargar() {
-    const datos = { app: 'aula-codigo', formato: 1, fecha: new Date().toISOString(), progreso: Progreso.datos(), codigo: Borradores.datos() };
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(datos, null, 2)], { type: 'application/json' }));
-    a.download = `aula-codigo-progreso-${datos.fecha.slice(0, 10)}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  },
-
-  /** Suma la copia a lo que ya hay: nunca borra avance. Solo acepta datos conocidos. */
-  restaurar(texto) {
-    const d = JSON.parse(texto);
-    if (!d || d.app !== 'aula-codigo' || typeof d.progreso !== 'object') throw new Error('El archivo no es una copia de Aula Código');
-    let partes = 0;
-    Object.values(Plataforma.cursos).forEach((curso) => {
-      const de = d.progreso?.[curso.id];
-      if (!de || typeof de !== 'object') return;
-      const a = Progreso.curso(curso.id);
-      curso.items.forEach(({ id }) => {
-        if (de.completadas?.[id] && !a.completadas[id]) { a.completadas[id] = Number(de.completadas[id]) || Date.now(); partes++; }
-        const ex = de.examenes?.[id];
-        if (ex) {
-          const num = (v, max) => Math.min(max, Math.max(0, Math.round(Number(v) || 0)));
-          const previo = a.examenes[id] || { mejor: 0, intentos: 0, ultimo: 0 };
-          a.examenes[id] = { mejor: Math.max(previo.mejor, num(ex.mejor, 100)), intentos: Math.max(previo.intentos, num(ex.intentos, 9999)), ultimo: previo.ultimo || num(ex.ultimo, 100) };
-        }
-      });
-      if (!a.ultima && curso.porId.has(de.ultima)) a.ultima = de.ultima;
-    });
-    Progreso.guardar();
-    const propios = Borradores.datos();
-    Object.entries(d.codigo || {}).forEach(([id, v]) => {
-      if (typeof v === 'string' && v.length < 50000 && !(id in propios)) Borradores.guardar(id, v);
-    });
-    return partes;
-  },
-};
-
+/* ---------- Tema claro / oscuro ---------- */
 const Tema = {
   actual() { return document.documentElement.dataset.tema || 'claro'; },
   aplicar(t) {

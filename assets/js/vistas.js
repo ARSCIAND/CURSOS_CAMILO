@@ -112,6 +112,7 @@ function renderInicio() {
             : primero ? `<a class="btn btn--primario btn--lg" href="#/curso/${primero.id}">${icono('play')} Empezar con ${esc(primero.titulo.split(':')[0])}</a>` : ''}
           <a class="btn btn--borde btn--lg" href="#/cursos">Explorar cursos</a>
         </div>
+        ${enCurso.length ? '' : '<p class="hero-subir">¿Ya habías empezado en otro equipo? <a href="#/subir-progreso">Sube tu progreso</a></p>'}
         <ul class="hero-puntos">
           <li>${icono('check')} Sin instalar nada</li>
           <li>${icono('check')} A tu ritmo</li>
@@ -557,25 +558,51 @@ function renderMiAprendizaje() {
     : `<div class="vacio vacio--grande">${icono('sparkles')}<h3>Todavía no has empezado ningún curso</h3>
         <p>Elige tu primer curso y da el primer paso. ¡Es más fácil de lo que crees!</p>
         <a class="btn btn--primario" href="#/cursos">Explorar cursos</a></div>`}
-    <div class="copia">
-      <div><h2>Copia de seguridad</h2><p>Tu avance y tu código viven solo en este navegador. Descarga una copia para no perderlos o para seguir en otro equipo.</p></div>
-      <div class="copia-acciones">
-        <button class="btn btn--borde" type="button" id="copiaBajar">Descargar copia</button>
-        <label class="btn btn--borde">Restaurar copia<input type="file" id="copiaSubir" accept=".json,application/json"></label>
+    <h2 class="titulo-seccion">Lleva tu progreso a otro equipo</h2>
+    <div class="copias">
+      <div class="copia">
+        <h3>${icono('file')} Descargar progreso</h3>
+        <p>Guarda un archivo <code>.md</code> con tus clases completadas, tus notas y el código que escribiste.</p>
+        <button class="btn btn--borde" type="button" id="copiaBajar" ${Copia.hayDatos() ? '' : 'disabled'}>${Copia.hayDatos() ? 'Descargar archivo' : 'Aún no hay progreso'}</button>
+      </div>
+      <div class="copia" id="subirProgreso">
+        <h3 tabindex="-1">${icono('reset')} Subir progreso</h3>
+        <p>Elige tu archivo <code>.md</code> o arrástralo aquí para continuar donde quedaste. No se borra lo que ya tengas.</p>
+        <label class="btn btn--primario">Elegir archivo<input type="file" id="copiaSubir"${matchMedia('(pointer: fine)').matches ? ' accept=".md,.json"' : ''}></label>
       </div>
     </div>
+    <div id="copiaResultado" role="status"></div>
   </section>`;
 
-  document.getElementById('copiaBajar').addEventListener('click', () => Copia.descargar());
-  document.getElementById('copiaSubir').addEventListener('change', async (e) => {
-    const archivo = e.target.files[0];
-    if (!archivo) return;
-    try {
-      const n = Copia.restaurar(await archivo.text());
-      renderMiAprendizaje();
-      toast(n ? `Copia restaurada: ${plural(n, 'parte completada agregada', 'partes completadas agregadas')}` : 'Copia restaurada', 'ok');
-    } catch { toast('Ese archivo no es una copia válida de Aula Código.', 'error', 5000); }
+  document.getElementById('copiaBajar').addEventListener('click', () => {
+    Copia.descargar();
+    toast('Progreso descargado. Guarda el archivo en un lugar seguro.', 'ok');
   });
+  const zona = document.getElementById('subirProgreso');
+  document.getElementById('copiaSubir').addEventListener('change', (e) => { subirProgreso(e.target.files[0]); e.target.value = ''; });
+  zona.addEventListener('dragover', (e) => { e.preventDefault(); zona.classList.add('es-destino'); });
+  zona.addEventListener('dragleave', (e) => { if (!zona.contains(e.relatedTarget)) zona.classList.remove('es-destino'); });
+  zona.addEventListener('drop', (e) => { e.preventDefault(); zona.classList.remove('es-destino'); subirProgreso(e.dataTransfer.files[0]); });
+}
+
+async function subirProgreso(archivo) {
+  if (!archivo) return;
+  let r;
+  try {
+    if (archivo.size > 5e6) throw new Error('Archivo demasiado grande');
+    r = Copia.restaurar(await archivo.text());
+  } catch {
+    document.getElementById('copiaResultado').innerHTML = `<div class="copia-aviso copia-aviso--error">${icono('alert')}
+      <div><strong>No pudimos leer ese archivo</strong><p>Elige el archivo <code>mi-progreso-….md</code> que descargaste de esta página, sin modificar su bloque de datos.</p></div></div>`;
+    return;
+  }
+  renderMiAprendizaje();
+  const caja = document.getElementById('copiaResultado');
+  caja.innerHTML = `<div class="copia-aviso">${icono('check')}
+    <div><strong>Progreso cargado</strong><p>${r.nuevas ? `Se ${r.nuevas === 1 ? 'agregó' : 'agregaron'} ${plural(r.nuevas, 'parte completada', 'partes completadas')}. ` : 'Ya tenías todas las partes de este archivo. '}${r.item ? `Continúas en «${esc(r.item.titulo)}».` : ''}</p></div>
+    ${r.item ? `<a class="btn btn--primario" href="#/curso/${r.curso.id}/${r.item.id}">Continuar ${icono('arrow-right')}</a>` : ''}</div>`;
+  caja.scrollIntoView({ block: 'center' });
+  caja.querySelector('a')?.focus({ preventScroll: true });
 }
 
 /** Panel de progreso del estudiante: una fila por nivel */

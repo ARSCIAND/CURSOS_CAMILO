@@ -142,12 +142,19 @@ function explicarError({ error = '', tipo, linea }) {
 /* ---------- Borradores: el código que el estudiante ha cambiado ---------- */
 const Borradores = {
   clave: 'aula.codigo.v1',
-  datos() { try { return JSON.parse(localStorage.getItem(this.clave)) || {}; } catch { return {}; } },
+  claveFechas: 'aula.codigo.fechas', // cuándo se cambió cada uno
+  _leer(clave) { try { return JSON.parse(localStorage.getItem(clave)) || {}; } catch { return {}; } },
+  datos() { return this._leer(this.clave); },
+  fechas() { return this._leer(this.claveFechas); },
   leer(id) { const v = this.datos()[id]; return typeof v === 'string' ? v : null; },
-  guardar(id, codigo) {
-    const d = this.datos();
-    if (codigo == null) delete d[id]; else d[id] = codigo;
-    try { localStorage.setItem(this.clave, JSON.stringify(d)); return true; } catch { return false; }
+  guardar(id, codigo, fecha = Date.now()) {
+    const d = this.datos(), f = this.fechas();
+    if (codigo == null) { delete d[id]; delete f[id]; } else { d[id] = codigo; f[id] = fecha; }
+    try {
+      localStorage.setItem(this.clave, JSON.stringify(d));
+      localStorage.setItem(this.claveFechas, JSON.stringify(f));
+      return true;
+    } catch { return false; }
   },
 };
 
