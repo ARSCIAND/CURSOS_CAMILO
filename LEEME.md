@@ -43,6 +43,13 @@ principio con las respuestas ya dadas. Es así porque GitHub Pages no permite la
 dejar un worker esperando. Por eso, lo que el programa haga antes de un `input()` (por ejemplo, escribir en
 un archivo) ocurre otra vez con cada respuesta.
 
+## Corrección automática y pistas
+
+Los ejercicios con comprobaciones muestran el botón **Comprobar**, y los que tienen pistas, **Dame una pista**.
+Se escriben en `cursos/python/comprobaciones.js` (el formato está explicado al inicio del archivo). Hoy cubre
+los 30 ejercicios del nivel Básico, incluidos los 2 del examen, que no suman a la nota. Si alguien
+reporta una solución correcta que se rechaza, agrégala a `pruebas/respuestas.mjs` y ajusta la comprobación.
+
 ## Pruebas
 
 ```

@@ -41,7 +41,9 @@ for (const meta of disponibles) {
 
 test('la versión es la misma en utilidades.js e index.html', () => {
   const v = leer('assets/js/utilidades.js').match(/VERSION = '([\d.]+)'/)[1];
-  for (const [, x] of leer('index.html').matchAll(/\?v=([\d.]+)/g)) assert.equal(x, v);
+  const usos = [...leer('index.html').matchAll(/(?:src|href)="([^"?]+)\?v=([\d.]+)"/g)];
+  assert.ok(usos.length >= 10, 'index.html no carga los archivos de la página');
+  for (const [, archivo, x] of usos) { assert.equal(x, v); assert.ok(fs.existsSync(path.join(RAIZ, archivo)), archivo); }
 });
 
 /* ---------- Archivo de progreso ---------- */
@@ -61,6 +63,7 @@ test('el progreso viaja en el .md a otro equipo y continúa donde quedó', () =>
   a.Progreso.marcar('python', 'b1-intro');
   a.Progreso.registrarExamen('python', 'examen-basico', 80);
   a.Progreso.visitar('python', 'b3-operadores');
+  a.Progreso.resolverReto('python/b1-intro/reto-1');
   a.Borradores.guardar('python/b1-intro/reto-1', 'x = """\n```\nñ"""');
   const md = a.Copia.crear();
   assert.match(md, /- \[x\] .+\n- \[ \] /);
@@ -68,6 +71,7 @@ test('el progreso viaja en el .md a otro equipo y continúa donde quedó', () =>
   const r = b.Copia.restaurar(md.replace(/\n/g, '\r\n')); // también si un editor cambia los saltos
   assert.equal(r.nuevas, 2);
   assert.equal(r.item.id, 'b3-operadores');
+  assert.equal(b.Progreso.retoResuelto('python/b1-intro/reto-1'), true);
   assert.equal(b.Progreso.examen('python', 'examen-basico').mejor, 80);
   assert.equal(b.Borradores.leer('python/b1-intro/reto-1'), a.Borradores.leer('python/b1-intro/reto-1'));
 });
@@ -122,6 +126,42 @@ for (const meta of disponibles.filter(c => c.lenguaje === 'python')) {
     });
   }
 }
+
+/* ---------- Corrección automática ---------- */
+for (const meta of disponibles.filter(c => c.lenguaje === 'python')) {
+  const c = registrados[meta.id];
+  const ejercicios = Object.fromEntries([...c.lecciones, ...c.examenes].flatMap(x =>
+    [...(x.blocks || []).filter(b => b.type === 'exercise'), ...(x.practical || [])].map((e, i) => [`${x.id}/reto-${i + 1}`, e])));
+
+  for (const [clave, { casos }] of Object.entries(c.comprobaciones || {})) {
+    test(`comprobar ${clave}: acepta la solución y rechaza el punto de partida`, () => {
+      const ej = ejercicios[clave];
+      assert.ok(ej, 'no existe ese ejercicio');
+      for (const r of motor.comprobar(ej.solution, casos)) assert.ok(r.ok, JSON.stringify(r));
+      const inicio = motor.comprobar(ej.starter, casos);
+      assert.ok(inicio.some(r => !r.ok), 'aprueba sin hacer nada');
+      assert.ok(inicio.every(r => !r.interno), JSON.stringify(inicio));
+    });
+  }
+}
+
+const { BIEN, MAL } = await import('./respuestas.mjs');
+const casosDe = (clave) => registrados.python.comprobaciones[clave].casos;
+test('acepta otras formas correctas de resolver', () => {
+  const fallos = BIEN.flatMap(([clave, codigo]) => motor.comprobar(codigo, casosDe(clave)).filter(r => !r.ok).map(r => `${clave}: ${JSON.stringify(r)}`));
+  assert.deepEqual(fallos, []);
+});
+test('rechaza errores típicos y explica cuál es', () => {
+  for (const [clave, codigo, motivo] of MAL) {
+    const r = motor.comprobar(codigo, casosDe(clave));
+    assert.ok(r.every(x => !x.interno), JSON.stringify(r));
+    assert.match(r.filter(x => !x.ok).map(x => x.mensaje || x.error).join('\n'), motivo, `${clave}\n${codigo}`);
+  }
+});
+test('corregir no altera las ejecuciones siguientes', async () => {
+  motor.comprobar('while True: print(1)', casosDe('b1-intro/reto-1'));
+  assert.equal((await correr('print(input())', ['hola'])).salida, 'hola\nhola\n');
+});
 
 test('input(): pide, recibe y muestra la respuesta', async () => {
   const codigo = 'n = input("Nombre: ")\nprint("Hola", n)';

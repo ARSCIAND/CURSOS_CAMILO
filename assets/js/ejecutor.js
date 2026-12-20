@@ -111,6 +111,29 @@ const Motor = {
       if (this._actual === a) this._actual = null;
     }
   },
+
+  /** Corrige un ejercicio → { casos } | { tardo } | { detenido } | { error } */
+  async comprobar(codigo, casos) {
+    this.detener();
+    const a = this._actual = { cancelado: false, enMarcha: false, cerrar() {}, alTexto() {}, alPedir() {} };
+    try {
+      await this.cargar();
+      if (a.cancelado) return { detenido: true };
+      const r = await new Promise((listo) => {
+        const limite = setTimeout(() => { this.reiniciar(); a.cerrar({ tardo: true }); }, 8000);
+        a.id = ++this._id;
+        a.enMarcha = true;
+        a.cerrar = (x) => { clearTimeout(limite); a.enMarcha = false; listo(x); };
+        this._worker.postMessage({ id: a.id, codigo, casos });
+      });
+      if (r.tipo === 'Fatal') this.reiniciar();
+      return r;
+    } catch (e) {
+      return a.cancelado ? { detenido: true } : { error: e.message };
+    } finally {
+      if (this._actual === a) this._actual = null;
+    }
+  },
 };
 
 /** Explica en español los errores más comunes de quien empieza. */
@@ -134,6 +157,7 @@ function explicarError({ error = '', tipo, linea }) {
     AttributeError: 'Ese objeto no tiene el atributo o método que escribiste. Revisa el nombre.',
     ModuleNotFoundError: `El módulo ${nombre ? `«${nombre}»` : ''} no está disponible en el navegador. Si el nombre es correcto, pruébalo en tu computador.`,
     RecursionError: 'La función se llama a sí misma sin parar. Le falta un caso que la detenga.',
+    EOFError: 'El programa pide con input() más datos de los que necesita este ejercicio.',
     FileNotFoundError: 'El archivo no existe. Créalo antes de leerlo o revisa su nombre.',
   };
   return textos[tipo] ? `${linea ? `Línea ${linea}: ` : ''}${textos[tipo]}` : '';
@@ -353,6 +377,7 @@ function crearEditor({ codigo = '', titulo = 'Código', tipo = 'ejemplo', lengua
   });
 
   raiz.establecerCodigo = (v) => { establecer(String(v).replace(/\s+$/, '') + '\n'); }; // no toca el borrador guardado
+  raiz.codigo = () => ta.value;
   raiz.ejecutar = async () => { if (corriendo) { Motor.detener(); await enCurso; } correr(); };
   return raiz;
 }
@@ -405,12 +430,14 @@ function crearCodigo(titulo, codigo, lenguaje = 'python') {
 }
 
 /* ---------- Reto práctico (ejercicio) ---------- */
-function crearReto(ej, lenguaje = 'python', numero = null, borrador = null) {
+function crearReto(ej, lenguaje = 'python', numero = null, ruta = null) {
   const raiz = document.createElement('section');
   raiz.className = 'reto';
   const partes = String(ej.title || '').split(':');
   const etiqueta = partes.length > 1 ? partes[0].trim() : (numero ? `Ejercicio ${numero}` : 'Ejercicio');
   const nombre = partes.length > 1 ? partes.slice(1).join(':').trim() : ej.title;
+  const pistas = ej.pistas || [];
+  const comprobable = !!ej.casos && EJECUTABLES.includes(lenguaje);
   raiz.innerHTML = `
     <div class="reto-cab">
       <span class="reto-ico">${icono('target')}</span>
@@ -418,34 +445,85 @@ function crearReto(ej, lenguaje = 'python', numero = null, borrador = null) {
         <span class="reto-etiqueta">Reto práctico · ${esc(etiqueta)}</span>
         <h4 class="reto-titulo">${esc(nombre)}</h4>
       </div>
+      <span class="reto-hecho" hidden>${icono('check')} Resuelto</span>
     </div>
-    <p class="reto-desc">${esc(ej.description || '')}</p>`;
-  const editor = crearEditor({ codigo: ej.starter || '', titulo: 'Tu solución', tipo: 'reto', lenguaje, borrador });
-  raiz.appendChild(editor);
+    <p class="reto-desc">${esc(ej.description || '')}</p>
+    <div class="reto-acciones">
+      ${comprobable ? `<button type="button" class="btn btn--primario btn--sm" data-r="comprobar">${icono('check')} <span>Comprobar</span></button>` : ''}
+      ${pistas.length ? `<button type="button" class="btn btn--suave btn--sm" data-r="pista">${icono('bulb')} <span>Dame una pista</span></button>` : ''}
+      ${ej.solution ? `<button type="button" class="btn btn--suave btn--sm" data-r="ver" aria-expanded="false">${icono('eye')} <span>Ver solución</span></button>` : ''}
+    </div>
+    <div class="reto-resultado" role="status"></div>
+    <ol class="reto-pistas" aria-live="polite" hidden></ol>
+    ${ej.solution ? `<div class="reto-sol-cuerpo" hidden>
+      <p class="reto-sol-nota">${icono('info')} Es una de muchas formas correctas de hacerlo.</p>
+      <div class="reto-sol-codigo"></div>
+      <button type="button" class="btn btn--suave btn--sm" data-r="cargar">${icono('code')} Probar esta solución en el editor</button>
+    </div>` : ''}`;
+  const q = (s) => raiz.querySelector(s);
+  const editor = crearEditor({ codigo: ej.starter || '', titulo: 'Tu solución', tipo: 'reto', lenguaje, borrador: ruta });
+  q('.reto-desc').after(editor);
+  if (ej.solution) q('.reto-sol-codigo').appendChild(crearCodigo('Solución propuesta', ej.solution, lenguaje));
+  const marcar = () => { q('.reto-hecho').hidden = !(comprobable && ruta && Progreso.retoResuelto(ruta)); };
+  marcar();
 
-  if (ej.solution) {
-    const sol = document.createElement('div');
-    sol.className = 'reto-sol';
-    sol.innerHTML = `
-      <button type="button" class="btn btn--suave btn--sm" data-a="ver">${icono('bulb')} Ver una posible solución</button>
-      <div class="reto-sol-cuerpo" hidden>
-        <p class="reto-sol-nota">${icono('info')} Intenta resolverlo por tu cuenta primero. Hay muchas formas correctas de hacerlo.</p>
-        <div class="reto-sol-codigo"></div>
-        <button type="button" class="btn btn--suave btn--sm" data-a="cargar">${icono('code')} Probar esta solución en el editor</button>
-      </div>`;
-    sol.querySelector('.reto-sol-codigo').appendChild(crearCodigo('Solución propuesta', ej.solution, lenguaje));
-    const cuerpo = sol.querySelector('.reto-sol-cuerpo');
-    const ver = sol.querySelector('[data-a="ver"]');
-    ver.addEventListener('click', () => {
+  let vistas = 0;
+  function darPista(boton) {
+    const li = document.createElement('li');
+    li.textContent = pistas[vistas++];
+    q('.reto-pistas').hidden = false;
+    q('.reto-pistas').appendChild(li);
+    if (vistas === pistas.length) { boton.disabled = true; boton.querySelector('span').textContent = 'No hay más pistas'; }
+    else boton.querySelector('span').textContent = 'Otra pista';
+  }
+
+  async function comprobar(boton) {
+    const caja = q('.reto-resultado');
+    boton.disabled = true;
+    boton.querySelector('span').textContent = Motor.estado === 'listo' ? 'Comprobando…' : 'Preparando Python…';
+    const r = await Motor.comprobar(editor.codigo(), ej.casos);
+    boton.disabled = false;
+    boton.querySelector('span').textContent = 'Comprobar';
+    if (r.detenido) { caja.innerHTML = ''; return; }
+    caja.innerHTML = pintarComprobacion(r);
+    if (r.casos && r.casos.length === ej.casos.length && r.casos.every(c => c.ok) && ruta) { Progreso.resolverReto(ruta); marcar(); }
+  }
+
+  raiz.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-r]');
+    if (!b) return;
+    const a = b.dataset.r;
+    if (a === 'comprobar') comprobar(b);
+    else if (a === 'pista') darPista(b);
+    else if (a === 'ver') {
+      const cuerpo = q('.reto-sol-cuerpo');
       cuerpo.hidden = !cuerpo.hidden;
-      ver.innerHTML = cuerpo.hidden ? `${icono('bulb')} Ver una posible solución` : `${icono('x')} Ocultar solución`;
-    });
-    sol.querySelector('[data-a="cargar"]').addEventListener('click', () => {
+      b.setAttribute('aria-expanded', !cuerpo.hidden);
+      b.querySelector('span').textContent = cuerpo.hidden ? 'Ver solución' : 'Ocultar solución';
+    } else if (a === 'cargar') {
       editor.establecerCodigo(ej.solution);
       editor.scrollIntoView({ behavior: 'smooth', block: 'center' });
       editor.ejecutar();
-    });
-    raiz.appendChild(sol);
-  }
+    }
+  });
   return raiz;
+}
+
+/** Resultado de "Comprobar": qué pasó y, si algo falla, por qué. */
+function pintarComprobacion(r) {
+  const aviso = (tipo, titulo, detalle = '') => `<div class="comp comp--${tipo}">
+    <strong>${icono(tipo === 'ok' ? 'check' : 'info')} ${titulo}</strong>${detalle}</div>`;
+  if (r.tardo) return aviso('no', 'Tu programa no termina', '<p>Puede haber un bucle infinito. Revisa que la condición del bucle llegue a cumplirse.</p>');
+  if (!r.casos || r.casos.some(c => c.interno)) {
+    console.error(r);
+    return aviso('no', 'No pudimos comprobarlo', '<p>Revisa tu conexión y vuelve a intentarlo.</p>');
+  }
+  const bien = r.casos.filter(c => c.ok).length;
+  if (bien === r.casos.length) return aviso('ok', '¡Correcto! Tu solución cumple todo lo que pide el ejercicio.');
+  const explicar = (c) => c.mensaje || [c.contexto && c.contexto + ', tu programa da error.', explicarError(c) || c.error.split('\n').pop()].filter(Boolean).join(' ');
+  if (r.casos.length === 1 && r.casos[0].error && !r.casos[0].contexto) {
+    return aviso('no', 'Tu programa tiene un error', `<p>${esc(explicar(r.casos[0]))}</p>`);
+  }
+  return aviso('no', bien ? 'Vas bien, pero falta algo' : 'Todavía no', `<ul>${r.casos.map(c => `
+    <li class="${c.ok ? 'es-ok' : ''}">${icono(c.ok ? 'check' : 'x')}<div>${esc(c.nombre)}<span class="sr-only">: ${c.ok ? 'bien' : 'falta'}</span>${c.ok ? '' : `<p>${esc(explicar(c))}</p>`}</div></li>`).join('')}</ul>`);
 }

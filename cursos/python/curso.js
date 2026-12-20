@@ -12,6 +12,7 @@ Plataforma.registrarContenido('python', {
   lecciones: [...BASICO_LESSONS, ...INTERMEDIO_LESSONS, ...AVANZADO_LESSONS],
   examenes: EXAMS,
   proyectos: [FINAL_PAGE],
+  comprobaciones: COMPROBACIONES,
 
   niveles: [
     {

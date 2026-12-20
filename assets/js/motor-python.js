@@ -7,7 +7,7 @@
    respuestas ya dadas. La semilla de random se repite para que el resultado sea el mismo. */
 
 const PREPARACION_PYTHON = `
-import asyncio, builtins, io, json, linecache, random, sys, time, traceback, types
+import ast, asyncio, builtins, inspect, io, json, linecache, random, re, sys, time, traceback, types, unicodedata
 from asyncio import events
 from pyodide.code import eval_code_async
 
@@ -22,6 +22,7 @@ class _Consola(io.TextIOBase):
     """Envía la salida línea por línea, como una terminal."""
     def __init__(self):
         self.pendiente = ""
+        self.captura = None  # lista: se guarda la salida en vez de mostrarla
 
     def writable(self):
         return True
@@ -29,6 +30,11 @@ class _Consola(io.TextIOBase):
     def write(self, texto):
         if _falta:  # un "except:" del estudiante se tragó la pausa: se repite aquí
             raise _FaltaRespuesta()
+        if self.captura is not None:
+            self.captura.append(texto)
+            if len(self.captura) > 20000:
+                raise _SalidaInfinita()
+            return len(texto)
         self.pendiente += texto
         if "\\n" in texto:
             self.flush()
@@ -44,6 +50,8 @@ _dormir = time.sleep
 
 
 def _sleep(segundos):
+    if _comprobando:  # al corregir no hace falta esperar
+        return
     # Muestra lo escrito antes de quedarse esperando
     _consola.flush()
     _al_pausar()
@@ -99,12 +107,17 @@ asyncio.run = _asyncio_run
 _consola = _Consola()
 _respuestas = []
 _falta = False
+_comprobando = False
 
 
 def _input(mensaje=""):
     global _falta
     if _falta:
         raise _FaltaRespuesta()
+    if _comprobando:
+        if _respuestas:
+            return _respuestas.pop(0)
+        raise EOFError("El programa pide más datos de los que necesita este ejercicio")
     _consola.write(str(mensaje))
     if _respuestas:
         respuesta = _respuestas.pop(0)
@@ -162,14 +175,179 @@ async def _ejecutar(codigo, respuestas, semilla):
         resultado = {"falta": True}
     return json.dumps(resultado)
 
-_ejecutar
+
+# ---------- Corrector de ejercicios ----------
+# Cada comprobación es un pequeño código Python (ver cursos/python/comprobaciones.js)
+# que usa programa(...) para correr la solución del estudiante y espera(...) para evaluarla.
+
+class _NoCumple(Exception):
+    """La solución funciona, pero no hace lo que pide el ejercicio."""
+
+
+class _ErrorAlumno(Exception):
+    """El código del estudiante falló mientras se comprobaba."""
+    def __init__(self, error, contexto):
+        self.datos = _describir(error)
+        self.contexto = contexto
+
+
+class _SalidaInfinita(BaseException):
+    pass
+
+
+def espera(condicion, mensaje):
+    if not condicion:
+        raise _NoCumple(mensaje)
+
+
+def norm(texto):
+    """Minúsculas y sin tildes, para no exigir una escritura exacta."""
+    texto = unicodedata.normalize("NFD", str(texto).lower())
+    return "".join(c for c in texto if not unicodedata.combining(c))
+
+
+def _cambiar(arbol, nombre, valor):
+    """Reemplaza el valor inicial de una variable del enunciado."""
+    def nodo(viejo):
+        nuevo = ast.parse(repr(valor), mode="eval").body
+        for n in ast.walk(nuevo):
+            ast.copy_location(n, viejo)
+        return nuevo
+    es = lambda t: isinstance(t, ast.Name) and t.id == nombre
+    for n in arbol.body:
+        if isinstance(n, ast.AnnAssign) and n.value and es(n.target):
+            n.value = nodo(n.value)
+            return
+        if isinstance(n, ast.Assign):
+            for t in n.targets:
+                if es(t):
+                    n.value = nodo(n.value)
+                    return
+                if isinstance(t, ast.Tuple) and isinstance(n.value, ast.Tuple) and len(t.elts) == len(n.value.elts):
+                    for i, e in enumerate(t.elts):
+                        if es(e):
+                            n.value.elts[i] = nodo(n.value.elts[i])
+                            return
+    raise _NoCumple(f"No encuentro la variable «{nombre}». Conserva la línea que venía en el ejercicio.")
+
+
+class _Programa:
+    """Una ejecución completa del código del estudiante."""
+    def __init__(self, codigo, entradas, cambios):
+        partes = [f"{k} = {v!r}" for k, v in cambios.items()]
+        if entradas:
+            partes.append("la respuesta " + repr(entradas[0]))
+        self._contexto = "Con " + " y ".join(partes) if partes else ""
+        try:
+            self.arbol = ast.parse(codigo, ARCHIVO)
+        except SyntaxError as error:
+            raise _ErrorAlumno(error, "")
+        for nombre, valor in cambios.items():
+            _cambiar(self.arbol, nombre, valor)
+        modulo = types.ModuleType("__main__")
+        modulo.__file__ = ARCHIVO
+        sys.modules["__main__"] = modulo
+        linecache.cache[ARCHIVO] = (len(codigo), codigo.splitlines(True), None, ARCHIVO)
+        self.v = modulo.__dict__
+        self._entradas = list(entradas or [])
+        self._correr(lambda: exec(compile(self.arbol, ARCHIVO, "exec"), self.v), self._contexto)
+        self.salida = self._texto
+        self.pidio = len(entradas or []) - len(_respuestas)
+        self.lineas = [l.strip() for l in self.salida.splitlines() if l.strip()]
+        self.numeros = [float(n) for n in re.findall(r"(?<![\\d.])-?\\d+(?:\\.\\d+)?", self.salida)]
+
+    def _correr(self, accion, contexto):
+        _respuestas[:] = self._entradas
+        _consola.captura = []
+        try:
+            return accion()
+        except SystemExit:
+            pass
+        except _SalidaInfinita:
+            raise _NoCumple("Tu programa imprime sin parar. Revisa la condición del bucle.")
+        except BaseException as error:
+            raise _ErrorAlumno(error, contexto)
+        finally:
+            self._texto = "".join(_consola.captura)
+            _consola.captura = None
+
+    # --- Qué mostró ---
+    def dice(self, *palabras):
+        return all(re.search(r"\\b" + re.escape(norm(p)) + r"\\b", norm(self.salida)) for p in palabras)
+
+    def tiene(self, numero, margen=1e-6):
+        return any(abs(n - numero) <= margen for n in self.numeros)
+
+    def sin(self, *textos):
+        """La salida sin esos textos: sirve para comparar dos ejecuciones."""
+        s = norm(self.salida)
+        for t in textos:
+            s = s.replace(norm(t), "")
+        return " ".join(s.split())
+
+    # --- Cómo está escrito ---
+    def usa(self, *nodos):
+        return any(type(n).__name__ in nodos for n in ast.walk(self.arbol))
+
+    def guarda(self, valor):
+        """¿Alguna variable del estudiante tiene ese valor?"""
+        return any(type(x) is type(valor) and x == valor for k, x in list(self.v.items()) if not k.startswith("__"))
+
+    # --- Funciones ---
+    def devuelve(self, nombre, args, esperado):
+        f = self.v.get(nombre)
+        espera(isinstance(f, types.FunctionType), f"No encuentro la función «{nombre}». Revisa que conserve ese nombre.")
+        llamada = f"{nombre}({', '.join(map(repr, args))})"
+        try:
+            inspect.signature(f).bind(*args)
+        except TypeError:
+            raise _NoCumple(f"La función «{nombre}» debe poder llamarse así: {llamada}")
+        r = self._correr(lambda: f(*args), f"Al llamar {llamada}")
+        espera(r is not None, f"{llamada} no devuelve nada. Usa return para devolver el resultado.")
+        igual = r == esperado or (isinstance(r, float) and isinstance(esperado, (int, float)) and abs(r - esperado) < 1e-6)
+        espera(igual, f"{llamada} debería devolver {esperado!r}, pero devuelve {r!r}.")
+
+
+def _comprobar(codigo, casos):
+    """→ [{nombre, ok, mensaje?, error?}] . Si el programa ni siquiera corre, se detiene ahí."""
+    global _falta, _comprobando
+    _falta, _comprobando = False, True
+    _consola.pendiente = ""
+    sys.stdout = sys.stderr = _consola
+    sys.argv = [ARCHIVO]
+    resultados = []
+    try:
+        for nombre, prueba in json.loads(casos):
+            random.seed(1)
+            r = {"nombre": nombre, "ok": False}
+            resultados.append(r)
+            try:
+                def programa(entradas=None, **cambios):
+                    return _Programa(codigo, entradas, cambios)
+                exec(prueba, {"programa": programa, "espera": espera, "norm": norm, "re": re})
+                r["ok"] = True
+            except _NoCumple as e:
+                r["mensaje"] = str(e)
+            except _ErrorAlumno as e:
+                r.update(e.datos, contexto=e.contexto)
+                if not e.contexto:
+                    break
+            except Exception as e:
+                r["interno"] = repr(e)
+    finally:
+        _comprobando = False
+        _consola.captura = None
+        _respuestas.clear()
+    return json.dumps(resultados)
+
+(_ejecutar, _comprobar)
 `;
 
 /** Prepara Pyodide. alEscribir(texto) recibe la salida; alPedir() avisa que input() espera. */
 async function crearMotorPython(cargarPyodide, indexURL, { alEscribir, alPedir, alPausar = () => {} }) {
   const py = await cargarPyodide({ indexURL });
   const espacio = py.toPy({ _al_escribir: alEscribir, _al_pedir: alPedir, _al_pausar: alPausar, __name__: 'motor' });
-  const ejecutar = py.runPython(PREPARACION_PYTHON, { globals: espacio });
+  const [ejecutar, corregir] = py.runPython(PREPARACION_PYTHON, { globals: espacio });
   return {
     /** → {} si terminó bien, { falta } si input() espera, { error, tipo, linea } si falló */
     async ejecutar(codigo, respuestas = [], semilla = 1) {
@@ -178,6 +356,8 @@ async function crearMotorPython(cargarPyodide, indexURL, { alEscribir, alPedir, 
       try { await py.loadPackagesFromImports(codigo, { messageCallback() {}, errorCallback() {} }); } catch { /* ver arriba */ }
       return JSON.parse(await ejecutar(codigo, JSON.stringify(respuestas), semilla));
     },
+    /** casos: [[nombre, códigoPython]] → [{ nombre, ok, mensaje?, error?, tipo?, linea?, contexto? }] */
+    comprobar(codigo, casos) { return JSON.parse(corregir(codigo, JSON.stringify(casos))); },
   };
 }
 

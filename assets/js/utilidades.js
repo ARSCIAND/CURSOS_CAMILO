@@ -1,7 +1,7 @@
 /* utilidades.js — piezas compartidas: iconos, resaltado de código, progreso,
    tema claro/oscuro, notificaciones y pequeñas animaciones. */
 
-const VERSION = '1.4.0';  // súbelo al publicar cambios (evita que el navegador use archivos viejos)
+const VERSION = '1.5.0';  // súbelo al publicar cambios (evita que el navegador use archivos viejos)
 
 /* ---------- Texto ---------- */
 function esc(s) {
@@ -162,6 +162,15 @@ const Progreso = {
     if (pct >= 70) c.completadas[item] = c.completadas[item] || Date.now();
     this.guardar();
     return e;
+  },
+  // ruta de un reto: "python/b1-intro/reto-1"
+  retoResuelto(ruta) { const [c, ...r] = ruta.split('/'); return !!this.curso(c).retos?.[r.join('/')]; },
+  resolverReto(ruta) {
+    const [id, ...r] = ruta.split('/');
+    const c = this.curso(id);
+    c.retos ||= {};
+    c.retos[r.join('/')] ||= Date.now();
+    this.guardar();
   },
   examen(curso, item) { return this.curso(curso).examenes[item] || null; },
   reiniciar(curso) { delete this.datos()[curso]; this.guardar(); },

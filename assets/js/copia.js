@@ -17,6 +17,8 @@ const Copia = {
       const p = Plataforma.progreso(curso);
       const sig = Plataforma.continuar(curso);
       l.push(`## ${curso.titulo}`, '', `- **Avance:** ${p.hechos} de ${p.total} partes (${p.pct}%)`);
+      const retos = Object.keys(Progreso.curso(curso.id).retos || {}).length;
+      if (retos) l.push(`- **Ejercicios resueltos:** ${retos}`);
       if (p.pct < 100) l.push(`- **Continuar en:** ${sig.titulo} (nivel ${sig.nivel.titulo})`);
       l.push('');
       curso.niveles.forEach((n) => {
@@ -84,6 +86,9 @@ const Copia = {
             ultimo: masNuevo ? num(ex.ultimo, 100) : previo.ultimo,
           };
         }
+      });
+      Object.entries(de.retos || {}).forEach(([clave, f]) => {
+        if (curso.comprobables.has(clave) && !a.retos?.[clave]) (a.retos ||= {})[clave] = num(f, ahora) || ahora;
       });
       // Se continúa donde dice el archivo, salvo que aquí ya se haya avanzado más
       if (curso.porId.has(de.ultima) && (!a.ultima || hechas >= tenia)) a.ultima = de.ultima;

@@ -1,5 +1,6 @@
 /* python-worker.js — Python en segundo plano, para que un bucle infinito
-   no congele la página. Mensajes: entra {id, codigo, respuestas, semilla};
+   no congele la página. Mensajes: entra {id, codigo, respuestas, semilla}
+   o {id, codigo, casos} para corregir un ejercicio;
    salen {tipo: 'listo' | 'fallo' | 'texto' | 'pide' | 'fin'}. */
 
 importScripts('motor-python.js' + self.location.search, '../../vendor/pyodide/pyodide.js');
@@ -35,7 +36,7 @@ self.onmessage = ({ data }) => {
     const m = await motor;
     id = data.id;
     escritos = 0;
-    const resultado = await m.ejecutar(data.codigo, data.respuestas, data.semilla);
+    const resultado = data.casos ? { casos: m.comprobar(data.codigo, data.casos) } : await m.ejecutar(data.codigo, data.respuestas, data.semilla);
     enviar();
     postMessage({ tipo: 'fin', id, resultado });
   }).catch((e) => postMessage({ tipo: 'fin', id: data.id, resultado: { error: String(e && e.message || e), tipo: 'Fatal' } }));

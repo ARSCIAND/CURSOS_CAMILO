@@ -15,6 +15,7 @@
      { type: 'example',  title: 'Título', code: `código ejecutable` }
      { type: 'code',     title: 'Título', code: `código de solo lectura` }
      { type: 'exercise', title: 'Ejercicio 1: Nombre', description: '…', starter: `…`, solution: `…` }
+                                  (botón Comprobar y pistas: ver cursos/python/comprobaciones.js)
    Dentro de 'html' puedes usar: <div class="note tip">…</div>, <div class="note warn">…</div>
    y tablas <table class="info-table">.
 

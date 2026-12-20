@@ -39,6 +39,16 @@ const Plataforma = {
     (contenido.examenes || []).forEach(d => fuentes.set(d.id, { tipo: 'examen', datos: d }));
     (contenido.proyectos || []).forEach(d => fuentes.set(d.id, { tipo: 'proyecto', datos: d }));
 
+    // Comprobaciones y pistas: "<clase>/reto-<n>" → { pistas, casos }
+    const retos = new Set(Object.keys(contenido.comprobaciones || {}));
+    fuentes.forEach(({ datos }, item) => {
+      [...(datos.blocks || []).filter(b => b.type === 'exercise'), ...(datos.practical || [])].forEach((ej, i) => {
+        const clave = `${item}/reto-${i + 1}`;
+        if (retos.delete(clave)) Object.assign(ej, contenido.comprobaciones[clave]);
+      });
+    });
+    retos.forEach(c => console.warn(`[${id}] Comprobación sin ejercicio: "${c}"`));
+
     const items = [];
     let numSeccion = 0;
     const niveles = contenido.niveles.map((n, ni) => {
@@ -78,6 +88,7 @@ const Plataforma = {
       totalProyectos: items.filter(i => i.tipo === 'proyecto').length,
       totalEjemplos: items.reduce((a, i) => a + i.ejemplos, 0),
       totalRetos: items.reduce((a, i) => a + i.retos, 0),
+      comprobables: new Set(Object.keys(contenido.comprobaciones || {})),
     };
     this.cursos[id] = curso;
   },

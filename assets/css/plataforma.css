@@ -133,6 +133,7 @@ kbd {
 ::selection { background: color-mix(in srgb, var(--primary) 30%, transparent); }
 [hidden] { display: none !important; }
 h1:focus, h2:focus, h3:focus, .vista:focus { outline: none; } /* reciben el foco por código, no son controles */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .saltar { position: fixed; top: 10px; left: 10px; z-index: 200; transform: translateY(-200%); }
 .saltar:focus { transform: none; }
 .ico { width: 1.15em; height: 1.15em; flex-shrink: 0; vertical-align: -.2em; }
@@ -678,6 +679,20 @@ h1:focus, h2:focus, h3:focus, .vista:focus { outline: none; } /* reciben el foco
 .reto-titulo { margin: 2px 0 0; font-size: 1.15rem; scroll-margin-top: calc(var(--aula-top) + 20px); }
 .reto-desc { margin: 14px 0 0; color: var(--text-2); }
 .reto .ed { margin: 16px 0 12px; }
+.reto-hecho { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding: 4px 11px; border-radius: 99px; background: var(--success-soft); color: var(--success); font-size: .8rem; font-weight: 700; white-space: nowrap; }
+.reto-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.reto-acciones .btn:disabled { opacity: .6; cursor: default; }
+.comp { margin-top: 14px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--border); border-left: 3px solid var(--warn); font-size: .94rem; animation: aparecer .25s ease both; }
+.comp--ok { border-left-color: var(--success); }
+.comp > strong { display: flex; align-items: center; gap: 8px; }
+.comp > strong .ico { flex-shrink: 0; color: var(--warn); }
+.comp--ok > strong .ico, .comp li.es-ok .ico { color: var(--success); }
+.comp p { margin: 4px 0 0; color: var(--text-2); overflow-wrap: anywhere; }
+.comp ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.comp li { display: flex; gap: 9px; }
+.comp li .ico { flex-shrink: 0; margin-top: 4px; color: var(--danger); }
+.reto-pistas { margin: 14px 0 0; padding-left: 24px; color: var(--text-2); font-size: .94rem; animation: aparecer .25s ease both; }
+.reto-pistas li { margin: 4px 0; }
 .reto-sol-cuerpo { margin-top: 12px; animation: aparecer .25s ease both; }
 .reto-sol-nota { display: flex; gap: 8px; align-items: center; font-size: .86rem; color: var(--text-3); margin: 0; }
 .reto-sol-codigo .ed { margin: 10px 0; }
