@@ -33,16 +33,14 @@ function renderReproductor(curso, item) {
       <article class="clase" id="clase">
         <header class="clase-cab">
           <nav class="migas migas--suave" aria-label="Ubicación">
-            <span class="etq-nivel nivel--${item.nivel.indice}">Nivel ${esc(item.nivel.titulo)}</span>
-            ${icono('chevron-right')}<span>Sección ${item.seccion.numero}: ${esc(item.seccion.titulo)}</span>
+            <span>${esc(item.nivel.titulo)}</span>${icono('chevron-right')}<span>${esc(item.seccion.titulo)}</span>
           </nav>
           <h1>${esc(item.titulo)}</h1>
           <div class="clase-datos">
-            <span>${icono(TIPOS[item.tipo].icono)} ${TIPOS[item.tipo].nombre} ${item.indice + 1} de ${curso.items.length}</span>
-            <span>${icono('clock')} ${formatoDuracion(item.minutos)}</span>
-            ${item.ejemplos ? `<span>${icono('code')} ${plural(item.ejemplos, 'ejemplo', 'ejemplos')}</span>` : ''}
-            ${item.retos ? `<span>${icono('target')} ${plural(item.retos, 'reto', 'retos')}</span>` : ''}
-            ${item.preguntas ? `<span>${icono('quiz')} ${plural(item.preguntas, 'pregunta', 'preguntas')}</span>` : ''}
+            <span>${formatoDuracion(item.minutos)}</span>
+            ${item.ejemplos ? `<span>${plural(item.ejemplos, 'ejemplo', 'ejemplos')}</span>` : ''}
+            ${item.retos ? `<span>${plural(item.retos, 'reto', 'retos')}</span>` : ''}
+            ${item.preguntas ? `<span>${plural(item.preguntas, 'pregunta', 'preguntas')}</span>` : ''}
           </div>
         </header>
         <div class="clase-cuerpo" id="claseCuerpo"></div>
@@ -53,7 +51,7 @@ function renderReproductor(curso, item) {
 
     <footer class="aula-pie">
       ${prev ? `<a class="btn btn--borde aula-ant" href="#/curso/${curso.id}/${prev.id}" title="${esc(prev.titulo)}">${icono('arrow-left')}<span>Anterior</span></a>` : '<span></span>'}
-      <div class="aula-pie-centro"><span>${item.indice + 1} / ${curso.items.length}</span>${esc(item.titulo)}</div>
+      <div class="aula-pie-centro">${item.indice + 1} de ${curso.items.length}</div>
       <div id="aulaSig"></div>
     </footer>
   </div>`;
@@ -66,7 +64,7 @@ function renderReproductor(curso, item) {
         Este proyecto se construye en tu computador: necesitas tener Python instalado. Al final encontrarás los enlaces para instalar las herramientas.</div></div>`);
     }
     renderBloques(cuerpo, item.datos.blocks || [], curso.lenguaje);
-    insertarTemas(cuerpo, item);
+    insertarTemas(cuerpo);
   }
 
   pintarLado(curso, item);
@@ -138,22 +136,18 @@ function mejorarProsa(d) {
   d.querySelectorAll('a[href^="http"]').forEach(a => { a.target = '_blank'; a.rel = 'noopener'; });
 }
 
-/* ---------- Tarjeta "Temas de esta clase" (01 · 02 · 03…) ---------- */
+/* ---------- "En esta clase" plegable: solo en pantallas sin índice lateral ---------- */
 
-function insertarTemas(cuerpo, item) {
+function insertarTemas(cuerpo) {
   const temas = [...cuerpo.querySelectorAll('.prosa h3')];
   if (temas.length < 2) return;
-  const tarjeta = document.createElement('section');
+  const tarjeta = document.createElement('details');
   tarjeta.className = 'temas-clase';
-  const practica = [];
-  if (item.ejemplos) practica.push(plural(item.ejemplos, 'ejemplo ejecutable', 'ejemplos ejecutables'));
-  if (item.retos) practica.push(plural(item.retos, 'reto práctico', 'retos prácticos'));
   tarjeta.innerHTML = `
-    <div class="tc-cabeza"><span class="sobretitulo">${icono('target')} Temas de esta clase</span>
-      ${practica.length ? `<span class="tc-practica">Practicarás con ${practica.join(' y ')}</span>` : ''}</div>
-    <ol>${temas.map((h, i) => `<li><button type="button" data-tema="${i}"><span>${String(i + 1).padStart(2, '0')}</span>${esc(h.textContent.trim())}</button></li>`).join('')}</ol>`;
+    <summary>En esta clase <span>${plural(temas.length, 'tema', 'temas')}</span>${icono('chevron-down')}</summary>
+    <ol>${temas.map((h, i) => `<li><button type="button" data-tema="${i}">${esc(h.textContent.trim())}</button></li>`).join('')}</ol>`;
   tarjeta.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-tema]');
+    const b = e.target.closest('button[data-tema]');
     if (b) temas[+b.dataset.tema].scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   cuerpo.prepend(tarjeta);
@@ -193,28 +187,27 @@ function pintarLado(curso, actual) {
   const pr = Plataforma.progreso(curso);
   lado.innerHTML = `
     <div class="lado-cab">
-      <div><strong>Contenido del curso</strong><span>${pr.hechos} de ${pr.total} completadas</span></div>
+      <div><strong>Contenido</strong><span>${pr.hechos} de ${pr.total} completadas</span></div>
       <button class="icono-btn lado-cerrar" type="button" data-accion="cerrar-temario" aria-label="Cerrar">${icono('x')}</button>
     </div>
     ${barra(pr.pct, 'barra--fina')}
     <div class="lado-lista">
       ${curso.niveles.map(n => `
-        <div class="lado-nivel"><span class="etq-nivel nivel--${n.indice}">Nivel ${n.indice + 1}</span>${esc(n.titulo)}
-          <span class="lado-nivel-pct">${Plataforma.progreso(curso, n.items).pct}%</span></div>
+        <div class="lado-nivel">${esc(n.titulo)}</div>
         ${n.secciones.map(s => {
           const p = Plataforma.progreso(curso, s.items);
           const abrir = s.items.includes(actual) || abiertas.has(String(s.numero));
           return `<details class="lado-sec" data-sec="${s.numero}" ${abrir ? 'open' : ''}>
-            <summary><span class="ls-tit">Sección ${s.numero}: ${esc(s.titulo)}</span>
-              <span class="ls-meta">${p.hechos}/${p.total} · ${formatoDuracion(s.minutos)}</span>${icono('chevron-down', 'ls-flecha')}</summary>
+            <summary><span class="ls-tit">${esc(s.titulo)}</span>
+              <span class="ls-meta">${p.hechos}/${p.total}</span>${icono('chevron-down', 'ls-flecha')}</summary>
             ${s.items.map(it => {
               const hecho = Progreso.completada(curso.id, it.id);
               return `<div class="lado-item ${hecho ? 'hecho' : ''} ${it === actual ? 'actual' : ''}">
                 <button type="button" class="lado-check" data-marcar="${it.id}"
                   aria-label="${hecho ? 'Desmarcar' : 'Marcar'} «${esc(it.titulo)}» como completada" title="${hecho ? 'Completada' : 'Marcar como completada'}">${icono('check')}</button>
                 <a href="#/curso/${curso.id}/${it.id}" ${it === actual ? 'aria-current="page"' : ''}>
-                  <span class="li-tit">${it.indice + 1}. ${esc(it.titulo)}</span>
-                  <span class="li-meta">${icono(TIPOS[it.tipo].icono)} ${TIPOS[it.tipo].nombre} · ${formatoDuracion(it.minutos)}</span>
+                  <span class="li-tit">${esc(it.titulo)}</span>
+                  <span class="li-meta">${formatoDuracion(it.minutos)}</span>
                 </a></div>`;
             }).join('')}
           </details>`;
@@ -232,7 +225,8 @@ function pintarProgresoAula(curso) {
   const el = document.getElementById('aulaProg');
   if (!el) return;
   const pr = Plataforma.progreso(curso);
-  el.innerHTML = `${anillo(pr.pct, 38, 4)}<div class="aula-prog-txt"><strong>Tu progreso</strong><span>${pr.hechos} de ${pr.total} completadas</span></div>`;
+  el.innerHTML = anillo(pr.pct, 38, 4);
+  el.title = `Tu progreso: ${pr.hechos} de ${pr.total} completadas`;
 }
 
 /* ---------- Final de la clase ---------- */
